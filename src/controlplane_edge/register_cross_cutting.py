@@ -17,6 +17,7 @@ from controlplane_edge.middleware.api_events import GatewayApiAccessEventMiddlew
 from controlplane_edge.middleware.api_key_bruteforce import ApiKeyFailureTracker
 from controlplane_edge.middleware.policy import GatewayAuthMiddleware
 from controlplane_edge.middleware.rate_limit import GatewayRateLimitMiddleware
+from controlplane_edge.middleware.trusted_proxy import TrustedProxyMiddleware, parse_trusted_proxies
 
 logger = logging.getLogger(__name__)
 
@@ -53,9 +54,10 @@ def maybe_instrument_otel(app: FastAPI) -> None:
 
 
 def register_gateway_cross_cutting(app: FastAPI) -> None:
-    """Register middlewares (order: inner events → rate limit → auth → outer CORS)."""
+    """Normalize proxy headers before CORS, authentication and rate limiting."""
 
     settings = GatewayCrossCuttingSettings()
+    trusted_proxies = parse_trusted_proxies(settings.trusted_proxy_cidrs)
     app.state.edge_settings = settings
     app.state.gateway_rate_limiter = TenantUserRateLimiter(
         per_minute=settings.gateway_rate_limit_per_minute
@@ -100,5 +102,6 @@ def register_gateway_cross_cutting(app: FastAPI) -> None:
     # Pairing has its own exact-origin CORS, bounded transport and owner authentication.
     from controlplane_edge.device_transfer import DeviceTransferMiddleware
     app.add_middleware(DeviceTransferMiddleware)
+    app.add_middleware(TrustedProxyMiddleware, trusted_proxies=trusted_proxies)
 
     logger.info("Gateway cross-cutting middleware registered (auth, rate limit, CORS, optional events)")

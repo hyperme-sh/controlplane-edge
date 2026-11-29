@@ -93,11 +93,10 @@ def _forward_request_headers(request: Request) -> dict[str, str]:
 
     client_host = request.client.host if request.client else None
     if client_host:
-        prior = request.headers.get("x-forwarded-for")
-        out["X-Forwarded-For"] = f"{prior}, {client_host}" if prior else client_host
-    out.setdefault("X-Forwarded-Proto", request.url.scheme)
+        out["x-forwarded-for"] = client_host
+    out["x-forwarded-proto"] = request.url.scheme
     if request.url.hostname:
-        out.setdefault("X-Forwarded-Host", request.url.hostname)
+        out.setdefault("x-forwarded-host", request.url.hostname)
     return out
 
 

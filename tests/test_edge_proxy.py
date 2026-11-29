@@ -96,6 +96,56 @@ def test_proxy_forwards_query_and_bearer(edge_app: FastAPI) -> None:
     assert sent.headers["x-tenant-id"] == headers["X-Tenant-ID"]
 
 
+@pytest.mark.parametrize(
+    ("peer", "trusted_cidrs", "forwarded_for", "forwarded_proto", "forwarded_host", "expected"),
+    [
+        ("192.0.2.10", "", "203.0.113.5", "https", "fake.example", ("192.0.2.10", "http", "edge.test")),
+        ("192.0.2.11", "192.0.2.10/32", "192.0.2.10", "https", "fake.example", ("192.0.2.11", "http", "edge.test")),
+        ("192.0.2.10", "192.0.2.10/32", "203.0.113.5", "https", "api.example", ("203.0.113.5", "https", "api.example")),
+        ("2001:db8::10", "192.0.2.10,2001:db8::/64", "2001:db8:1::5", "https", "api.example", ("2001:db8:1::5", "https", "api.example")),
+        ("192.0.2.10", "192.0.2.10", "203.0.113.5, 192.0.2.9", "ftp", "api.example, fake.example", ("192.0.2.10", "http", "edge.test")),
+    ],
+)
+@respx.mock
+def test_proxy_only_uses_forwarding_metadata_from_trusted_peers(
+    monkeypatch, peer, trusted_cidrs, forwarded_for, forwarded_proto, forwarded_host, expected,
+):
+    from controlplane_api.config import settings
+
+    monkeypatch.setattr(settings, "keycloak_jwks_url", None)
+    monkeypatch.setattr(settings, "keycloak_issuer", None)
+    monkeypatch.setenv("CPEDGE_USER_SERVICE_URL", "http://user.edge.test")
+    monkeypatch.setenv("CPEDGE_TRUSTED_PROXY_CIDRS", trusted_cidrs)
+    app = FastAPI()
+    register_gateway_cross_cutting(app)
+    route = respx.get("http://user.edge.test/api/v1/users").mock(return_value=httpx.Response(200))
+    auth = _auth_headers()
+    with TestClient(app, base_url="http://edge.test", client=(peer, 12345)) as client:
+        result = client.get("/api/v1/users", headers={
+            **auth,
+            "X-Forwarded-For": forwarded_for,
+            "X-Forwarded-Proto": forwarded_proto,
+            "X-Forwarded-Host": forwarded_host,
+            "X-Forwarded-Port": "9999",
+            "X-Real-IP": "203.0.113.99",
+            "Forwarded": "for=203.0.113.99",
+        })
+
+    assert result.status_code == 200
+    sent = route.calls[0].request.headers
+    for name, value in zip(("x-forwarded-for", "x-forwarded-proto", "x-forwarded-host"), expected, strict=True):
+        assert sent.get_list(name) == [value]
+    assert set(sent).isdisjoint({"x-forwarded-port", "x-real-ip", "forwarded"})
+    assert sent["x-tenant-id"] == auth["X-Tenant-ID"]
+
+
+@pytest.mark.parametrize("setting", ["*", "0.0.0.0/0", "::/0", "192.0.2.10,proxy.internal"])
+def test_proxy_configuration_rejects_invalid_or_catchall_sources(monkeypatch, setting):
+    monkeypatch.setenv("CPEDGE_TRUSTED_PROXY_CIDRS", setting)
+    with pytest.raises(ValueError, match="CPEDGE_TRUSTED_PROXY_CIDRS"):
+        register_gateway_cross_cutting(FastAPI())
+
+
 @respx.mock
 def test_groups_and_organizations_proxied(edge_app: FastAPI) -> None:
     respx.get("http://user.edge.test/api/v1/groups").mock(
