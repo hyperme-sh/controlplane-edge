@@ -50,7 +50,8 @@ class TrustedProxyMiddleware:
             if name.lower() not in {b"forwarded", b"x-real-ip"}
             and not name.lower().startswith(b"x-forwarded-")
         ]
-        scope = {**scope, "headers": headers}
+        # Keep the scope shared with outer middleware that reads router metadata after dispatch.
+        scope["headers"] = headers
         if scope.get("client") and self._is_trusted_peer(scope["client"][0]):
             self._apply_forwarding(scope, incoming, headers)
         await self.app(scope, receive, send)

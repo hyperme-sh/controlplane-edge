@@ -1,5 +1,6 @@
 import json
 import logging
+from types import SimpleNamespace
 import httpx
 import pytest
 import respx
@@ -70,9 +71,12 @@ def test_no_redirect_cookie_or_unbounded_response(client):
     upstream.respond(200,content=b'x'*710001,headers={'Content-Type':'application/json'})
     assert client.post(PATH,json={'scope':SCOPE},headers=HEADERS).status_code == 502
 
-def test_rate_limit_ignores_spoofed_address(client):
+def test_rate_limit_ignores_spoofed_address(client, monkeypatch):
+    from controlplane_edge import device_transfer
+
+    monkeypatch.setattr(device_transfer, 'time', SimpleNamespace(monotonic=lambda: 60))
     for i in range(120):
-        assert client.post(PATH,json={},headers={**HEADERS,'X-Forwarded-For':str(i)}).status_code == 403
+        assert client.post(PATH,json={},headers={**HEADERS,'X-Forwarded-For':f'192.0.2.{i + 1}'}).status_code == 403
     assert client.post(PATH,json={},headers=HEADERS).status_code == 429
 
 def test_access_log_removes_path_and_query():
