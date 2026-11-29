@@ -12,8 +12,8 @@ on:
         required: true
         type: string
       digest:
-        description: Exact qualified OCI manifest digest
-        required: true
+        description: Optional expected OCI manifest digest (verification only)
+        required: false
         type: string
       admission_run:
         description: Successful release admission run for the version tag
@@ -41,7 +41,7 @@ jobs:
           VERSION: ${{ inputs.version }}
           QUALIFICATION_RUN: ${{ inputs.qualification_run }}
           ADMISSION_RUN: ${{ inputs.admission_run }}
-          DIGEST: ${{ inputs.digest }}
+          EXPECTED_DIGEST: ${{ inputs.digest }}
         shell: bash
         run: |
           set -euo pipefail
@@ -86,11 +86,20 @@ jobs:
           fi
           qualified=$(verify_run "$QUALIFICATION_RUN" push main .github/workflows/package.yml)
           qualification_attempt=$(jq -er .run_attempt <<<"$qualified")
-          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$QUALIFICATION_RUN/attempts/$qualification_attempt/jobs?per_page=100" |
-            jq -es 'any(.[].jobs[]; .name == "package" and .conclusion == "success" and
-              any(.steps[]; .name == "Advance moving TEST from qualified current main" and .conclusion == "success"))' >/dev/null
-          [[ "$DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]]
-          digest=$DIGEST
+          package_job=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$QUALIFICATION_RUN/attempts/$qualification_attempt/jobs?per_page=100" |
+            jq -ers '
+              [.[].jobs[] | select(.name == "package" and .conclusion == "success" and
+                any(.steps[]; .name == "Advance moving TEST from qualified current main" and .conclusion == "success"))
+                | .id] | select(length == 1) | .[0]
+            ')
+          [[ "$package_job" =~ ^[1-9][0-9]*$ ]]
+          digest=$(gh run view "$QUALIFICATION_RUN" --repo "$GITHUB_REPOSITORY" --attempt "$qualification_attempt"             --job "$package_job" --log |
+            sed -nE 's/^[^[:cntrl:]]+\t[^[:cntrl:]]+\t[^[:space:]]+ test: digest: (sha256:[a-f0-9]{64}) size: [0-9]+\r?$/\1/p')
+          [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
+          if [[ -n "$EXPECTED_DIGEST" && "$EXPECTED_DIGEST" != "$digest" ]]; then
+            echo 'Supplied digest differs from the qualified Edge manifest' >&2
+            exit 1
+          fi
 
           export DOCKER_CONFIG
           DOCKER_CONFIG=$(mktemp -d "$RUNNER_TEMP/owner-stable-registry.XXXXXX")
