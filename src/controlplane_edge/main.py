@@ -49,7 +49,7 @@ def main() -> None:
     app = create_app()
     start_metrics_server()
     uvicorn.run(app, host=os.environ.get("HOST", "0.0.0.0"),
-                port=int(os.environ.get("PORT", "8000")))
+                port=int(os.environ.get("PORT", "8000")), proxy_headers=False)
 
 
 if __name__ == "__main__":

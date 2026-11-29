@@ -69,6 +69,8 @@ curl -sS "http://127.0.0.1:8000/api/v1/hypermesh/catalog"
 
 The same `CPEDGE_` names accept an unprefixed alias for several services (`AUTH_SERVICE_URL`, `USER_SERVICE_URL`, `HYPERMESH_SERVICE_URL`, and the other aliases on `OpenAPIAggregationSettings`). Gateway defaults include `CPEDGE_RATE_LIMIT_PER_MINUTE=600`, `CPEDGE_PROXY_TIMEOUT_S=30`, and `CPEDGE_EDGE_PROXY=true`.
 
+When Edge runs behind HAProxy, set `CPEDGE_TRUSTED_PROXY_CIDRS` to a comma-separated list of the immediate HAProxy source IP addresses or CIDRs that contain only trusted proxy addresses. The default is empty. HAProxy must replace client-supplied `X-Forwarded-For`, `X-Forwarded-Proto`, and `X-Forwarded-Host` with single values. Edge uses the socket peer and request transport for direct callers and strips incoming forwarding metadata from them. `X-Tenant-ID` keeps its credential binding. With a custom ASGI server command, turn off server-side proxy-header rewriting so Edge can verify the actual socket peer.
+
 ## How Hypermesh uses it
 
 This process is the control-plane HTTP front for lease, host, and renter traffic. Renters send paid prompts to `hypermesh-gateway` on its own hostname. The aggregated OpenAPI document includes that service. The reverse proxy has no route to it, so a paid ticket keeps working while the control plane is down. The orchestrator is served on its own hostname as well.

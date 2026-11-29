@@ -83,6 +83,7 @@ class GatewayCrossCuttingSettings(BaseSettings):
         description="HTTP timeout for edge proxy upstreams",
         validation_alias="CPEDGE_PROXY_TIMEOUT_S",
     )
+    trusted_proxy_cidrs: str = Field(default="", validation_alias="CPEDGE_TRUSTED_PROXY_CIDRS")
     versions_access: str = Field(
         default="authenticated",
         description=(
