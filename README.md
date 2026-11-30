@@ -104,7 +104,7 @@ Pull requests run `.github/workflows/preparation.yml`. Pushes to `main` run `.gi
 
 ## Release and versioning
 
-Package `controlplane-edge` is **0.2.1** on release line **0.2** (`release-policy.json`, `pyproject.toml`). Version 0.2 rejects any token that still carries `https://panopticon.dev/tenant_id`, including tokens that also carry the current claim. Reconfigure issuers and require fresh tokens before upgrading. Main validation keeps tested artifacts and does not create tags or GitHub releases. Stable publication uses a `vMAJOR.MINOR.PATCH` tag and is described in [docs/releasing.md](docs/releasing.md).
+Package `controlplane-edge` is **0.2.1** on release line **0.2** (`pyproject.toml`). Version 0.2 rejects any token that still carries `https://panopticon.dev/tenant_id`, including tokens that also carry the current claim. Reconfigure issuers and require fresh tokens before upgrading. Main validation keeps tested artifacts and does not create tags or GitHub releases. Stable publication uses a `vMAJOR.MINOR.PATCH` tag and is described in [docs/releasing.md](docs/releasing.md).
 
 ## License
 

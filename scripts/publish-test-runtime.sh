@@ -17,6 +17,10 @@ trap 'docker image rm "$channel" >/dev/null 2>&1 || true; rm -rf -- "$DOCKER_CON
 printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
 docker tag "$image" "$channel"
 docker push "$channel"
+candidate="${channel%:test}:sha-$GITHUB_SHA"
+docker buildx imagetools create --prefer-index=false --tag "$candidate" "$channel"
+test "$(docker buildx imagetools inspect "$candidate" --format '{{.Manifest.Digest}}')" = \
+  "$(docker buildx imagetools inspect "$channel" --format '{{.Manifest.Digest}}')"
 docker pull "$channel"
 test "$(docker image inspect "$channel" --format '{{.Id}}')" = "$image"
 test "$(docker image inspect "$channel" --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}')" = "$GITHUB_SHA"
