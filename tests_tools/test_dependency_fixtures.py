@@ -32,9 +32,14 @@ def test_tampered_artifact_fails(root):
 
 @pytest.mark.parametrize('name', ['pyproject.toml', 'uv.lock'])
 def test_changed_pin_requires_matching_artifact(root, name):
-    record = next(r for r in json.loads((root/'tests_artifacts/dependencies/manifest.json').read_text())['dependencies'] if r['dependency_revision'] in (root/name).read_text())
+    record = json.loads((root/'tests_artifacts/dependencies/manifest.json').read_text())['dependencies'][0]
     p = root/name
-    p.write_text(p.read_text().replace(record['dependency_revision'], 'a'*40))
+    text = p.read_text()
+    if name == 'pyproject.toml':
+        text = text.replace(f'@v{record["version"]}', '@v9.9.9', 1)
+    else:
+        text = text.replace(record['dependency_revision'], 'a' * 40)
+    p.write_text(text)
     with pytest.raises(ValueError, match='dependency'):
         module.verify(root)
 
@@ -63,13 +68,12 @@ def test_tampered_transitive_pin_rejected_even_with_updated_fixture_digest(root)
     import zipfile
     p = root/'tests_artifacts/dependencies/manifest.json'
     manifest = json.loads(p.read_text())
-    record = next(r for r in manifest['dependencies'] if r['distribution']=='controlplane-core')
+    record = next(r for r in manifest['dependencies'] if r['distribution']=='controlplane-api')
     wheel = p.parent/record['wheel']
     with zipfile.ZipFile(wheel) as z: files = {n:z.read(n) for n in z.namelist()}
     metadata, = [n for n in files if n.endswith('.dist-info/METADATA')]
-    api = next(r for r in manifest['dependencies'] if r['distribution']=='controlplane-api')
     import re
-    files[metadata], changed = re.subn(rb'(controlplane-api.git@)[0-9a-f]{40}', lambda m: m[1] + b'a'*40, files[metadata])
+    files[metadata], changed = re.subn(rb'(controlplane-events.git@)v[0-9]+\.[0-9]+\.[0-9]+', lambda m: m[1] + b'v9.9.9', files[metadata])
     assert changed == 1
     with zipfile.ZipFile(wheel,'w') as z:
         for n,b in files.items(): z.writestr(n,b)

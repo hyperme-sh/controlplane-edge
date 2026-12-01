@@ -28,7 +28,7 @@ Deployment configuration can declare signed Payment deliveries in the `signed` a
 
 ## Practical use
 
-Install Python 3.13 and [uv](https://docs.astral.sh/uv/) 0.11.26. Runtime and development dependencies are public git pins under `github.com/hyperme-sh`; `uv sync --frozen` does not need a private credential.
+Install Python 3.13 and [uv](https://docs.astral.sh/uv/) 0.11.26. Runtime and development dependencies are public version-tagged git references under `github.com/hyperme-sh`; `uv sync --frozen` does not need a private credential.
 
 ```sh
 git clone https://github.com/hyperme-sh/controlplane-edge.git
@@ -98,7 +98,7 @@ bash scripts/check-package.sh
 
 `scripts/check-package.sh` runs the suite from source, from a freshly installed wheel outside this checkout, and from a wheel rebuilt from the source distribution. Wheel bytes are checked against the source tree. HTTP upstreams are mocked. gRPC checks use a local server. These checks cover this package; they do not stand in for a live upstream or a deployment.
 
-`bash scripts/check-package.sh --fixtures` repeats that run using the dependency wheels pinned by `tests_artifacts/dependencies/manifest.json`, still without private git credentials.
+`bash scripts/check-package.sh --fixtures` repeats that run using the dependency wheels pinned by `tests_artifacts/dependencies/manifest.json`, still without private git credentials. The `user-service` 0.1.2 dev consumer is pinned at `@v0.1.2` in `pyproject.toml`; its qualified wheel omits unresolved private git edges until user-service finishes tag migration.
 
 Pull requests run `.github/workflows/preparation.yml`. Pushes to `main` run `.github/workflows/package.yml`. Public repositories use GitHub-hosted Ubuntu 24.04. Private repositories use the self-hosted `debrunner` runners. Release mechanics are in [docs/releasing.md](docs/releasing.md). Compatibility rules for the shared line are in [docs/release-policy.md](docs/release-policy.md).
 
