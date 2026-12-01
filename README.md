@@ -253,3 +253,9 @@ This verifies the private dependency manifest and wheel digests, then resolves t
 application wheel with explicit audited artifact overrides. CI uses this installer
 for external-wheel contracts; bare wheel installation without the qualified graph
 is not the supported contract for independently advancing shared libraries.
+
+## Container image selection
+
+Container builds and CI select images by version or channel tag. CI checks
+Dockerfiles, Compose files, and workflow image declarations for digest selectors.
+A resolved digest may be recorded as provenance.
