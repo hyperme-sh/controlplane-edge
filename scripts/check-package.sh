@@ -13,28 +13,10 @@ case "${1:-}" in
     fixture_paths=$(python3 scripts/verify_dependency_fixtures.py "$PWD")
     mapfile -t fixture_wheels <<< "$fixture_paths"
     run_options=(--no-sync)
-    sync_options+=(--no-install-package auth-service)
-    export_options+=(--no-emit-package auth-service)
-    sync_options+=(--no-install-package controlplane-api)
-    export_options+=(--no-emit-package controlplane-api)
-    sync_options+=(--no-install-package controlplane-core)
-    export_options+=(--no-emit-package controlplane-core)
-    sync_options+=(--no-install-package controlplane-db)
-    export_options+=(--no-emit-package controlplane-db)
-    sync_options+=(--no-install-package controlplane-events)
-    export_options+=(--no-emit-package controlplane-events)
-    sync_options+=(--no-install-package controlplane-identity)
-    export_options+=(--no-emit-package controlplane-identity)
-    sync_options+=(--no-install-package controlplane-proto)
-    export_options+=(--no-emit-package controlplane-proto)
-    sync_options+=(--no-install-package controlplane-tenancy)
-    export_options+=(--no-emit-package controlplane-tenancy)
-    sync_options+=(--no-install-package operator-ban-store)
-    export_options+=(--no-emit-package operator-ban-store)
-    sync_options+=(--no-install-package spanopticon-models)
-    export_options+=(--no-emit-package spanopticon-models)
-    sync_options+=(--no-install-package user-service)
-    export_options+=(--no-emit-package user-service)
+    for pkg in controlplane-api controlplane-events controlplane-identity controlplane-proto spanopticon-models user-service; do
+      sync_options+=(--no-install-package "$pkg")
+      export_options+=(--no-emit-package "$pkg")
+    done
     ;;
   *) echo 'Usage: bash scripts/check-package.sh [--fixtures]' >&2; exit 2 ;;
 esac
@@ -42,6 +24,8 @@ if (( $# > 1 )); then echo 'Unexpected arguments' >&2; exit 2; fi
 uv sync --frozen --python 3.13 "${sync_options[@]}"
 if (( ${#fixture_wheels[@]} )); then
   uv pip install --no-config --python "${UV_PROJECT_ENVIRONMENT:-$PWD/.venv}/bin/python" --no-deps --reinstall "${fixture_wheels[@]}"
+else
+  uv pip install --no-config --python "${UV_PROJECT_ENVIRONMENT:-$PWD/.venv}/bin/python" --no-deps --reinstall tests_artifacts/dependencies/user_service-0.1.2-py3-none-any.whl
 fi
 "${UV_PROJECT_ENVIRONMENT:-$PWD/.venv}/bin/python" scripts/verify_preparation_environment.py "$PWD"
 uv run --frozen "${run_options[@]}" pytest -q tests_tools
@@ -76,10 +60,9 @@ uv pip sync --python "$scratch/venv/bin/python" "$scratch/requirements.txt"
 if (( ${#fixture_wheels[@]} )); then
   bash scripts/install-qualified.sh "$scratch/venv/bin/python" "$scratch"/dist/*.whl
 else
-uv pip uninstall --python "$scratch/venv/bin/python" controlplane-core controlplane-api controlplane-tenancy controlplane-identity controlplane-db controlplane-events operator-ban-store spanopticon-models controlplane-proto
-# The installed user-service consumer is a declared dev root. Restore its
-# dependencies too after removing source-linked packages from the fresh env.
-uv pip install --python "$scratch/venv/bin/python" --overrides "$scratch/requirements.txt" "$scratch"/dist/*.whl user-service
+uv pip uninstall --python "$scratch/venv/bin/python" controlplane-api controlplane-identity controlplane-events spanopticon-models controlplane-proto
+uv pip install --python "$scratch/venv/bin/python" --overrides "$scratch/requirements.txt" "$scratch"/dist/*.whl
+uv pip install --no-config --python "$scratch/venv/bin/python" --no-deps --reinstall tests_artifacts/dependencies/user_service-0.1.2-py3-none-any.whl
 fi
 "$scratch/venv/bin/python" scripts/verify_preparation_environment.py "$PWD"
 cp -R tests "$scratch/"

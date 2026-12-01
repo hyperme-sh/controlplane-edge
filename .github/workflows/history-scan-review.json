@@ -720,6 +720,46 @@
     "source_path": "controlplane_db/alembic/versions/20260925_0037_api_key_last_used.py"
   },
   {
+    "file": "892cc75b97819d11b9c4e721524057772e28b07e-34.txt",
+    "sha256": "1145dd2392d2fa7d41d8ac260762418d74a3af4bc9b9c3f92989959ab15b259c",
+    "rule": "generic-api-key",
+    "start": 242,
+    "end": 242,
+    "classification": "Verified package or migration source SHA256",
+    "source_object": "892cc75b97819d11b9c4e721524057772e28b07e",
+    "source_path": "controlplane_db/alembic/versions/20250330_0002_keycloak_sub_nullable_password.py"
+  },
+  {
+    "file": "892cc75b97819d11b9c4e721524057772e28b07e-34.txt",
+    "sha256": "1145dd2392d2fa7d41d8ac260762418d74a3af4bc9b9c3f92989959ab15b259c",
+    "rule": "generic-api-key",
+    "start": 251,
+    "end": 251,
+    "classification": "Verified package or migration source SHA256",
+    "source_object": "892cc75b97819d11b9c4e721524057772e28b07e",
+    "source_path": "controlplane_db/alembic/versions/20250330_0011_api_keys.py"
+  },
+  {
+    "file": "892cc75b97819d11b9c4e721524057772e28b07e-34.txt",
+    "sha256": "1145dd2392d2fa7d41d8ac260762418d74a3af4bc9b9c3f92989959ab15b259c",
+    "rule": "generic-api-key",
+    "start": 255,
+    "end": 255,
+    "classification": "Verified package or migration source SHA256",
+    "source_object": "892cc75b97819d11b9c4e721524057772e28b07e",
+    "source_path": "controlplane_db/alembic/versions/20260907_0015_site_machine_tokens.py"
+  },
+  {
+    "file": "892cc75b97819d11b9c4e721524057772e28b07e-34.txt",
+    "sha256": "1145dd2392d2fa7d41d8ac260762418d74a3af4bc9b9c3f92989959ab15b259c",
+    "rule": "generic-api-key",
+    "start": 277,
+    "end": 277,
+    "classification": "Verified package or migration source SHA256",
+    "source_object": "892cc75b97819d11b9c4e721524057772e28b07e",
+    "source_path": "controlplane_db/alembic/versions/20260925_0037_api_key_last_used.py"
+  },
+  {
     "file": "ce25cde48048c248ae46a42f7176355691aebf46.txt",
     "sha256": "86445a7647b185d5592a2bf73e3f026919ea4ecb1504f5fda00bd6a509b30c1a",
     "rule": "generic-api-key",
