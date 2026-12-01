@@ -4,13 +4,13 @@
   "purpose": "stable-release",
   "components": {
     "controlplane-edge": {
-      "version": "0.2.1",
+      "version": "0.2.2",
       "contract": "contract.json",
-      "contract_sha256": "9066d82ca07aac82445eae1363cd5e06f8764fddb7254af2f019eec31e772ea8",
+      "contract_sha256": "518923b0240238640f8ccf6fc91397e2e699a418f32fc3cfd61384c219c09fbb",
       "artifact": {
         "kind": "package",
-        "uri": "urn:sha256:47aaf50fe16cb47137248f34b1873e8abd5b02b89e7740c3feb328ec0bba52ee",
-        "sha256": "47aaf50fe16cb47137248f34b1873e8abd5b02b89e7740c3feb328ec0bba52ee"
+        "uri": "urn:sha256:69c435455fe2d52a5cf7c69e9b7174c9935a1ec8d319861c881c532263abfb47",
+        "sha256": "69c435455fe2d52a5cf7c69e9b7174c9935a1ec8d319861c881c532263abfb47"
       }
     }
   }
