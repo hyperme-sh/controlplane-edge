@@ -1128,5 +1128,95 @@
     "classification": "Verified package or migration source SHA256",
     "source_object": "2d3042eded185442f36b6ebd28b960e945ecd230",
     "source_path": "src/controlplane_edge/openapi_merge.py"
+  },
+  {
+    "file": "eb6b0adcd73abd128f0cbb029b703919bd25d2f8.txt",
+    "sha256": "518923b0240238640f8ccf6fc91397e2e699a418f32fc3cfd61384c219c09fbb",
+    "rule": "generic-api-key",
+    "start": 7,
+    "end": 7,
+    "classification": "Verified package or migration source SHA256",
+    "source_object": "fc1385f1cb42aa8b090ba667df29bc606bef1c63",
+    "source_path": "src/controlplane_edge/api_keys_client.py"
+  },
+  {
+    "file": "eb6b0adcd73abd128f0cbb029b703919bd25d2f8.txt",
+    "sha256": "518923b0240238640f8ccf6fc91397e2e699a418f32fc3cfd61384c219c09fbb",
+    "rule": "generic-api-key",
+    "start": 8,
+    "end": 8,
+    "classification": "Verified package or migration source SHA256",
+    "source_object": "baec3759bc485adba234fb0f758a878fa760020f",
+    "source_path": "src/controlplane_edge/auth_utils.py"
+  },
+  {
+    "file": "eb6b0adcd73abd128f0cbb029b703919bd25d2f8.txt",
+    "sha256": "518923b0240238640f8ccf6fc91397e2e699a418f32fc3cfd61384c219c09fbb",
+    "rule": "generic-api-key",
+    "start": 9,
+    "end": 9,
+    "classification": "Verified package or migration source SHA256",
+    "source_object": "a74b9fde311a8e093085c3038f260f62c9e7a009",
+    "source_path": "src/controlplane_edge/closure_auth.py"
+  },
+  {
+    "file": "eb6b0adcd73abd128f0cbb029b703919bd25d2f8.txt",
+    "sha256": "518923b0240238640f8ccf6fc91397e2e699a418f32fc3cfd61384c219c09fbb",
+    "rule": "generic-api-key",
+    "start": 23,
+    "end": 23,
+    "classification": "Verified package or migration source SHA256",
+    "source_object": "f85527a4cc490ffc8d691aad21fb96d81f05078d",
+    "source_path": "src/controlplane_edge/host_setup_auth.py"
+  },
+  {
+    "file": "eb6b0adcd73abd128f0cbb029b703919bd25d2f8.txt",
+    "sha256": "518923b0240238640f8ccf6fc91397e2e699a418f32fc3cfd61384c219c09fbb",
+    "rule": "generic-api-key",
+    "start": 24,
+    "end": 24,
+    "classification": "Verified package or migration source SHA256",
+    "source_object": "1a7d370f6e0cfbe03c354d68bbc6b211d7139e85",
+    "source_path": "src/controlplane_edge/lane_access_log.py"
+  },
+  {
+    "file": "eb6b0adcd73abd128f0cbb029b703919bd25d2f8.txt",
+    "sha256": "518923b0240238640f8ccf6fc91397e2e699a418f32fc3cfd61384c219c09fbb",
+    "rule": "generic-api-key",
+    "start": 27,
+    "end": 27,
+    "classification": "Verified package or migration source SHA256",
+    "source_object": "42029d5c548a4400d28e7fdc4558bff166514292",
+    "source_path": "src/controlplane_edge/middleware/api_events.py"
+  },
+  {
+    "file": "eb6b0adcd73abd128f0cbb029b703919bd25d2f8.txt",
+    "sha256": "518923b0240238640f8ccf6fc91397e2e699a418f32fc3cfd61384c219c09fbb",
+    "rule": "generic-api-key",
+    "start": 28,
+    "end": 28,
+    "classification": "Verified package or migration source SHA256",
+    "source_object": "333dfb671595482e20fdfae0b9e716b1e84d9bb7",
+    "source_path": "src/controlplane_edge/middleware/api_key_bruteforce.py"
+  },
+  {
+    "file": "eb6b0adcd73abd128f0cbb029b703919bd25d2f8.txt",
+    "sha256": "518923b0240238640f8ccf6fc91397e2e699a418f32fc3cfd61384c219c09fbb",
+    "rule": "generic-api-key",
+    "start": 33,
+    "end": 33,
+    "classification": "Verified package or migration source SHA256",
+    "source_object": "10b5ad71016c366cb7caf4f8bc0e6775be4e4e24",
+    "source_path": "src/controlplane_edge/openapi_aggregate.py"
+  },
+  {
+    "file": "eb6b0adcd73abd128f0cbb029b703919bd25d2f8.txt",
+    "sha256": "518923b0240238640f8ccf6fc91397e2e699a418f32fc3cfd61384c219c09fbb",
+    "rule": "generic-api-key",
+    "start": 34,
+    "end": 34,
+    "classification": "Verified package or migration source SHA256",
+    "source_object": "2d3042eded185442f36b6ebd28b960e945ecd230",
+    "source_path": "src/controlplane_edge/openapi_merge.py"
   }
 ]
