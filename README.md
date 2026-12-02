@@ -256,6 +256,10 @@ is not the supported contract for independently advancing shared libraries.
 
 ## Container image selection
 
+CI reviews reachable Git source history. The standalone workflow that scanned
+retained GHCR images on pull requests and main pushes has been retired.
+TEST publication advances the moving channel from the qualified current image.
+
 Container builds and CI select images by version or channel tag. CI checks
 Dockerfiles, Compose files, and workflow image declarations for digest selectors.
 A resolved digest may be recorded as provenance.
