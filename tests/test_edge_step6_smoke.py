@@ -13,6 +13,8 @@ import respx
 from asgi_lifespan import LifespanManager
 from fastapi import FastAPI
 
+from edge_jwt_fixture import sign_edge_bearer
+
 from controlplane_edge.aggregation import register_aggregation_routes
 from controlplane_edge.graphql.register import register_graphql_routes
 from controlplane_edge.grpc_server import grpc_server_lifespan
@@ -22,24 +24,12 @@ import contractecho_pb2  # noqa: E402
 import contractecho_pb2_grpc  # noqa: E402
 
 
-def _fake_bearer(sub: str = "11111111-1111-1111-1111-111111111111") -> str:
-    import base64
-    import json
-
-    h = base64.urlsafe_b64encode(json.dumps({"alg": "none"}).encode()).decode().rstrip("=")
-    p = base64.urlsafe_b64encode(json.dumps({"sub": sub}).encode()).decode().rstrip("=")
-    return f"{h}.{p}.sig"
-
-
 @pytest.mark.integration
 @pytest.mark.asyncio
 async def test_rest_graphql_and_grpc_through_gateway_stack(
     monkeypatch: pytest.MonkeyPatch,
+    trusted_edge_issuer,
 ) -> None:
-    import controlplane_api.config as api_config
-
-    monkeypatch.setattr(api_config.settings, "keycloak_jwks_url", None)
-    monkeypatch.setattr(api_config.settings, "keycloak_issuer", None)
     monkeypatch.setenv("CPEDGE_AUTH_SERVICE_URL", "http://auth.e2e.test")
     monkeypatch.setenv("CPEDGE_USER_SERVICE_URL", "http://user.e2e.test")
 
@@ -68,7 +58,7 @@ async def test_rest_graphql_and_grpc_through_gateway_stack(
                 g = await client.post(
                     "/graphql",
                     json={"query": "{ __typename }"},
-                    headers={"Authorization": f"Bearer {_fake_bearer()}", "X-Tenant-ID": tid},
+                    headers={"Authorization": f"Bearer {sign_edge_bearer()}", "X-Tenant-ID": tid},
                 )
                 assert g.status_code == 200
 
@@ -79,7 +69,7 @@ async def test_rest_graphql_and_grpc_through_gateway_stack(
                 out = await stub.EchoUser(
                     req,
                     metadata=(
-                        ("authorization", f"Bearer {_fake_bearer()}"),
+                        ("authorization", f"Bearer {sign_edge_bearer()}"),
                         ("x-tenant-id", tid),
                     ),
                 )

@@ -37,7 +37,7 @@ uv python install 3.13
 uv sync --frozen
 ```
 
-Point each `CPEDGE_*_SERVICE_URL` at its service owner. Unset services are omitted from the merged OpenAPI document; a proxied path whose URL is unset answers `503`. Edge needs no PostgreSQL or Redis setup. Owner services manage their own schema and startup.
+Point each `CPEDGE_*_SERVICE_URL` at its service owner. Unset services are omitted from the merged OpenAPI document; a proxied path whose URL is unset answers `503`. Edge needs no PostgreSQL or Redis setup. Owner services manage their own schema and startup. Keycloak bearer authentication requires both issuer and JWKS settings. Edge can also authenticate signed tenant sessions and API-key exchange tokens.
 
 ```sh
 export KEYCLOAK_JWKS_URL=https://id.example/realms/controlplane/protocol/openid-connect/certs

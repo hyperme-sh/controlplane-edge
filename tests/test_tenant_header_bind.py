@@ -8,6 +8,8 @@ import pytest
 from fastapi import FastAPI, Request
 from fastapi.testclient import TestClient
 
+from edge_jwt_fixture import sign_edge_bearer
+
 from controlplane_identity.security.tenant_session_jwt import mint_tenant_session_jwt
 from controlplane_edge.register_cross_cutting import register_gateway_cross_cutting
 
@@ -24,23 +26,8 @@ def _session(tenant_id: uuid.UUID) -> str:
     )
 
 
-def _raw_bearer() -> str:
-    import base64
-    import json
-
-    header = base64.urlsafe_b64encode(json.dumps({"alg": "none"}).encode()).decode().rstrip("=")
-    payload = base64.urlsafe_b64encode(
-        json.dumps({"sub": "11111111-1111-1111-1111-111111111111"}).encode()
-    ).decode().rstrip("=")
-    return f"{header}.{payload}.sig"
-
-
 @pytest.fixture
-def probe_app(monkeypatch: pytest.MonkeyPatch) -> FastAPI:
-    import controlplane_api.config as api_config
-
-    monkeypatch.setattr(api_config.settings, "keycloak_jwks_url", None)
-    monkeypatch.setattr(api_config.settings, "keycloak_issuer", None)
+def probe_app(trusted_edge_issuer) -> FastAPI:
     app = FastAPI()
     register_gateway_cross_cutting(app)
 
@@ -83,7 +70,7 @@ def test_raw_jwt_does_not_bind_tenant_header(probe_app: FastAPI) -> None:
         res = client.get(
             "/probe",
             headers={
-                "Authorization": f"Bearer {_raw_bearer()}",
+                "Authorization": f"Bearer {sign_edge_bearer()}",
                 "X-Tenant-ID": str(victim),
             },
         )

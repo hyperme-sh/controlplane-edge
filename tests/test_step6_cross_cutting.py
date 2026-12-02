@@ -12,6 +12,8 @@ import respx
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from edge_jwt_fixture import sign_edge_bearer
+
 from controlplane_edge.aggregation import register_aggregation_routes
 from controlplane_edge.graphql.register import register_graphql_routes
 from controlplane_edge.openapi_merge import diff_openapi_to_markdown
@@ -19,15 +21,6 @@ from controlplane_edge.register_cross_cutting import register_gateway_cross_cutt
 
 import contractecho_pb2  # noqa: E402
 import contractecho_pb2_grpc  # noqa: E402
-
-
-def _fake_bearer(sub: str = "11111111-1111-1111-1111-111111111111") -> str:
-    import base64
-    import json
-
-    header = base64.urlsafe_b64encode(json.dumps({"alg": "none"}).encode()).decode().rstrip("=")
-    payload = base64.urlsafe_b64encode(json.dumps({"sub": sub}).encode()).decode().rstrip("=")
-    return f"{header}.{payload}.sig"
 
 
 @pytest.fixture
@@ -68,11 +61,7 @@ def test_cors_preflight(cross_app: FastAPI) -> None:
     assert r.status_code in (200, 400)
 
 
-def test_rate_limit_429(cross_app: FastAPI, monkeypatch: pytest.MonkeyPatch) -> None:
-    import controlplane_api.config as api_config
-
-    monkeypatch.setattr(api_config.settings, "keycloak_jwks_url", None)
-    monkeypatch.setattr(api_config.settings, "keycloak_issuer", None)
+def test_rate_limit_429(cross_app: FastAPI, trusted_edge_issuer) -> None:
     from controlplane_edge.rate_limiter import TenantUserRateLimiter
 
     cross_app.state.gateway_rate_limiter = TenantUserRateLimiter(per_minute=2)
@@ -83,7 +72,7 @@ def test_rate_limit_429(cross_app: FastAPI, monkeypatch: pytest.MonkeyPatch) -> 
             last = client.post(
                 "/graphql",
                 json={"query": "{ __typename }"},
-                headers={"Authorization": f"Bearer {_fake_bearer()}", "X-Tenant-ID": tid},
+                headers={"Authorization": f"Bearer {sign_edge_bearer()}", "X-Tenant-ID": tid},
             )
         assert last is not None
         assert last.status_code == 429
@@ -127,11 +116,7 @@ async def test_grpc_echo_requires_metadata(monkeypatch: pytest.MonkeyPatch) -> N
 
 @pytest.mark.integration
 @pytest.mark.asyncio
-async def test_grpc_echo_with_metadata(monkeypatch: pytest.MonkeyPatch) -> None:
-    import controlplane_api.config as api_config
-
-    monkeypatch.setattr(api_config.settings, "keycloak_jwks_url", None)
-    monkeypatch.setattr(api_config.settings, "keycloak_issuer", None)
+async def test_grpc_echo_with_metadata(trusted_edge_issuer) -> None:
 
     from controlplane_edge.grpc_server import grpc_server_lifespan
 
@@ -142,7 +127,7 @@ async def test_grpc_echo_with_metadata(monkeypatch: pytest.MonkeyPatch) -> None:
             stub = contractecho_pb2_grpc.ContractEchoStub(channel)
             req = contractecho_pb2.UserWire(id=str(uuid.uuid4()), email="a@b.com", display_name="x")
             md = (
-                ("authorization", f"Bearer {_fake_bearer()}"),
+                ("authorization", f"Bearer {sign_edge_bearer()}"),
                 ("x-tenant-id", tid),
             )
             out = await stub.EchoUser(req, metadata=md, timeout=5.0)

@@ -10,7 +10,8 @@ from controlplane_identity.nightly_http import Authority
 from controlplane_identity.security.tenant_session_jwt import mint_tenant_session_jwt
 from controlplane_edge.nightly import EdgeRunMiddleware
 from controlplane_edge.auth_utils import resolve_bearer_claims, resolve_bearer_claims_sync
-from test_edge_proxy import edge_app, _fake_bearer
+from edge_jwt_fixture import sign_edge_bearer
+from test_edge_proxy import edge_app
 
 SUB='11111111-1111-4111-8111-111111111111';TENANT='22222222-2222-4222-8222-222222222222'
 SCOPE=dict(suite='portal-device-transfer',subject=SUB,tenant=TENANT,organization='',realm='controlplane',issuer='https://auth.test.hyperme.sh/realms/controlplane',clients=['controlplane-frontend'],origins=['https://portal.test.hyperme.sh'],identities={'sea':[]})
@@ -51,9 +52,12 @@ async def test_native_proxy_forwards_only_admitted_grant(edge_app,monkeypatch,pa
 
 
 @pytest.mark.asyncio
-async def test_dev_decode_cannot_accept_managed_fixture(edge_app,monkeypatch):
+async def test_unconfigured_issuer_cannot_accept_managed_fixture(monkeypatch):
+    from controlplane_api.config import settings as api_settings
+    monkeypatch.setattr(api_settings, 'keycloak_jwks_url', None)
+    monkeypatch.setattr(api_settings, 'keycloak_issuer', None)
     monkeypatch.setattr(nightly,'_subjects',frozenset({SUB}))
-    token=_fake_bearer(sub=SUB,tenant=TENANT)
+    token=sign_edge_bearer(sub=SUB,tenant=TENANT)
     assert await resolve_bearer_claims(token) is None
     assert resolve_bearer_claims_sync(token) is None
 

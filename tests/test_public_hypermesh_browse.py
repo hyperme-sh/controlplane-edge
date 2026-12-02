@@ -10,28 +10,17 @@ import respx
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from edge_jwt_fixture import sign_edge_bearer
+
 from controlplane_edge.public_paths import is_public_path
 from controlplane_edge.register_cross_cutting import register_gateway_cross_cutting
 
 
-def _fake_bearer(sub: str = "11111111-1111-1111-1111-111111111111") -> str:
-    import base64
-    import json
-
-    header = base64.urlsafe_b64encode(json.dumps({"alg": "none"}).encode()).decode().rstrip("=")
-    payload = base64.urlsafe_b64encode(json.dumps({"sub": sub}).encode()).decode().rstrip("=")
-    return f"{header}.{payload}.sig"
-
-
 @pytest.fixture
-def browse_app(monkeypatch: pytest.MonkeyPatch) -> FastAPI:
+def browse_app(monkeypatch: pytest.MonkeyPatch, trusted_edge_issuer) -> FastAPI:
     monkeypatch.setenv("CPEDGE_HYPERMESH_SERVICE_URL", "http://hm.browse.test")
     monkeypatch.setenv("CPEDGE_HYPERMESH_GATEWAY_SERVICE_URL", "http://hmr.browse.test")
     monkeypatch.setenv("CPEDGE_RATE_LIMIT_PER_MINUTE", "5000")
-    import controlplane_api.config as api_config
-
-    monkeypatch.setattr(api_config.settings, "keycloak_jwks_url", None)
-    monkeypatch.setattr(api_config.settings, "keycloak_issuer", None)
 
     app = FastAPI(title="Gateway browse")
     register_gateway_cross_cutting(app)
@@ -196,7 +185,7 @@ def test_authenticated_lease_is_still_proxied(browse_app: FastAPI) -> None:
         return_value=httpx.Response(201, json={"id": str(uuid.uuid4()), "status": "offered"})
     )
     headers = {
-        "Authorization": f"Bearer {_fake_bearer()}",
+        "Authorization": f"Bearer {sign_edge_bearer()}",
         "X-Tenant-ID": str(uuid.uuid4()),
     }
     with TestClient(browse_app) as client:

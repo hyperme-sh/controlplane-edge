@@ -117,12 +117,13 @@ async def test_installed_user_proxy_receives_only_original_native_authority(nati
     assert not any(name in request.headers for name in ('x-tenant-id','x-actor-id','x-account-lifecycle-token'))
 
 
-@pytest.mark.parametrize('async_mode',[False,True])
-async def test_enforcement_cannot_fall_back_to_unverified_development_claims(monkeypatch, async_mode):
+@pytest.mark.parametrize('async_mode', [False, True])
+@pytest.mark.parametrize('enforcement', ['false', 'true'])
+async def test_untrusted_bearer_fails_closed_when_keycloak_is_unconfigured(monkeypatch, async_mode, enforcement):
     import jwt
     from controlplane_api.config import settings
     from controlplane_edge.auth_utils import resolve_bearer_claims, resolve_bearer_claims_sync
-    monkeypatch.setenv('ACCOUNT_CLOSURE_ENFORCEMENT_ENABLED','true')
+    monkeypatch.setenv('ACCOUNT_CLOSURE_ENFORCEMENT_ENABLED', enforcement)
     monkeypatch.setattr(settings,'keycloak_jwks_url','')
     monkeypatch.setattr(settings,'keycloak_issuer','')
     token = jwt.encode({'sub':'unverified','tenant_id':'00000000-0000-0000-0000-000000000001'},'fixture-secret-at-least-32-characters',algorithm='HS256')

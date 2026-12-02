@@ -18,6 +18,13 @@ def _api_key_exchange_secret(monkeypatch: pytest.MonkeyPatch) -> None:
     )
 
 
+@pytest.fixture
+def trusted_edge_issuer(monkeypatch: pytest.MonkeyPatch) -> None:
+    from edge_jwt_fixture import configure_fixture_issuer
+
+    configure_fixture_issuer(api_config.settings, monkeypatch)
+
+
 def pytest_configure(config: pytest.Config) -> None:
     config.addinivalue_line("markers", "integration: local cross-protocol integration checks")
 
