@@ -1,4 +1,4 @@
-"""Shared JWT resolution for gateway HTTP and gRPC (Keycloak or dev unverified)."""
+"""Shared JWT resolution for gateway HTTP and gRPC."""
 
 from __future__ import annotations
 
@@ -7,7 +7,6 @@ import logging
 from typing import Any
 
 from controlplane_api.config import settings as api_settings
-from controlplane_identity.account_lifecycle import enforcement_enabled
 
 logger = logging.getLogger(__name__)
 
@@ -33,27 +32,7 @@ async def resolve_bearer_claims(token: str) -> dict[str, Any] | None:
         except Exception as exc:  # noqa: BLE001
             logger.debug("Keycloak JWT validation failed: %s", exc)
             return None
-    if enforcement_enabled():
-        return None
-    # No Keycloak: decode without verify (local dev / tests)
-    try:
-        import jwt as pyjwt
-
-        claims = pyjwt.decode(
-            token,
-            options={"verify_signature": False, "verify_aud": False, "verify_exp": False},
-        )
-        # Development decoding must never create browser fixture authority.
-        from controlplane_identity.nightly import require_original_run, current_binding
-        if current_binding() is not None or 'nightly_run' in claims:
-            return None
-        require_original_run(claims)
-        if claims.get("azp") == "hypermesh-host-setup" or claims.get("purpose") == "host_setup":
-            return None
-        return claims
-    except Exception as exc:  # noqa: BLE001
-        logger.debug("Bearer decode failed: %s", exc)
-        return None
+    return None
 
 
 def resolve_bearer_claims_sync(token: str) -> dict[str, Any] | None:
@@ -77,22 +56,4 @@ def resolve_bearer_claims_sync(token: str) -> dict[str, Any] | None:
         except Exception as exc:  # noqa: BLE001
             logger.debug("Keycloak JWT validation failed: %s", exc)
             return None
-    if enforcement_enabled():
-        return None
-    try:
-        import jwt as pyjwt
-
-        claims = pyjwt.decode(
-            token,
-            options={"verify_signature": False, "verify_aud": False, "verify_exp": False},
-        )
-        from controlplane_identity.nightly import require_original_run, current_binding
-        if current_binding() is not None or 'nightly_run' in claims:
-            return None
-        require_original_run(claims)
-        if claims.get("azp") == "hypermesh-host-setup" or claims.get("purpose") == "host_setup":
-            return None
-        return claims
-    except Exception as exc:  # noqa: BLE001
-        logger.debug("Bearer decode failed: %s", exc)
-        return None
+    return None

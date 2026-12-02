@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import base64
 import json
 import uuid
 
@@ -12,28 +11,20 @@ import respx
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from edge_jwt_fixture import sign_edge_bearer
+
 from controlplane_edge.public_paths import is_public_path
 from controlplane_edge.register_cross_cutting import register_gateway_cross_cutting
 
 
-def _fake_bearer(sub: str = "11111111-1111-1111-1111-111111111111", tenant: str | None = None) -> str:
-    header = base64.urlsafe_b64encode(json.dumps({"alg": "none"}).encode()).decode().rstrip("=")
-    payload = base64.urlsafe_b64encode(json.dumps({"sub": sub, **({"tenant_id": tenant} if tenant else {})}).encode()).decode().rstrip("=")
-    return f"{header}.{payload}.sig"
-
-
 @pytest.fixture
-def edge_app(monkeypatch: pytest.MonkeyPatch) -> FastAPI:
+def edge_app(monkeypatch: pytest.MonkeyPatch, trusted_edge_issuer) -> FastAPI:
     monkeypatch.setenv("CPEDGE_USER_SERVICE_URL", "http://user.edge.test")
     monkeypatch.setenv("CPEDGE_AUTH_SERVICE_URL", "http://auth.edge.test")
     monkeypatch.setenv("CPEDGE_AI_SERVICE_URL", "http://ai.edge.test")
     monkeypatch.setenv("CPEDGE_PAYMENT_SERVICE_URL", "http://pay.edge.test")
     monkeypatch.setenv("CPEDGE_VERIFICATION_SERVICE_URL", "http://verification.edge.test")
     monkeypatch.setenv("CPEDGE_RATE_LIMIT_PER_MINUTE", "5000")
-    import controlplane_api.config as api_config
-
-    monkeypatch.setattr(api_config.settings, "keycloak_jwks_url", None)
-    monkeypatch.setattr(api_config.settings, "keycloak_issuer", None)
 
     app = FastAPI()
 
@@ -60,7 +51,7 @@ def edge_app(monkeypatch: pytest.MonkeyPatch) -> FastAPI:
 def _auth_headers() -> dict[str, str]:
     tenant = str(uuid.uuid4())
     return {
-        "Authorization": f"Bearer {_fake_bearer(tenant=tenant)}",
+        "Authorization": f"Bearer {sign_edge_bearer(tenant=tenant)}",
         "X-Tenant-ID": tenant,
     }
 
@@ -108,12 +99,8 @@ def test_proxy_forwards_query_and_bearer(edge_app: FastAPI) -> None:
 )
 @respx.mock
 def test_proxy_only_uses_forwarding_metadata_from_trusted_peers(
-    monkeypatch, peer, trusted_cidrs, forwarded_for, forwarded_proto, forwarded_host, expected,
+    monkeypatch, trusted_edge_issuer, peer, trusted_cidrs, forwarded_for, forwarded_proto, forwarded_host, expected,
 ):
-    from controlplane_api.config import settings
-
-    monkeypatch.setattr(settings, "keycloak_jwks_url", None)
-    monkeypatch.setattr(settings, "keycloak_issuer", None)
     monkeypatch.setenv("CPEDGE_USER_SERVICE_URL", "http://user.edge.test")
     monkeypatch.setenv("CPEDGE_TRUSTED_PROXY_CIDRS", trusted_cidrs)
     app = FastAPI()
@@ -208,12 +195,8 @@ def test_auth_login_is_public_and_proxied(edge_app: FastAPI) -> None:
     assert r.json()["state"] == "s"
 
 
-def test_unconfigured_upstream_returns_503(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_unconfigured_upstream_returns_503(monkeypatch: pytest.MonkeyPatch, trusted_edge_issuer) -> None:
     monkeypatch.setenv("CPEDGE_RATE_LIMIT_PER_MINUTE", "5000")
-    import controlplane_api.config as api_config
-
-    monkeypatch.setattr(api_config.settings, "keycloak_jwks_url", None)
-    monkeypatch.setattr(api_config.settings, "keycloak_issuer", None)
     app = FastAPI()
     register_gateway_cross_cutting(app)
     with TestClient(app) as client:
@@ -238,7 +221,7 @@ def test_hypermesh_smoke_session_is_public_and_proxied(edge_app: FastAPI) -> Non
     route = respx.post("http://auth.edge.test/auth/hypermesh-smoke/session").mock(
         return_value=httpx.Response(200, json={"token_type": "Bearer"})
     )
-    bearer = _fake_bearer(sub="repo:FyberLabs/panopticon:environment:test")
+    bearer = "opaque-github-oidc-fixture"
     with TestClient(edge_app) as client:
         missing = client.post("/auth/hypermesh-smoke/session", json={})
         present = client.post(
@@ -568,7 +551,7 @@ def test_unbound_token_cannot_forward_caller_tenant(edge_app):
     route = respx.get("http://user.edge.test/api/v1/users").respond(200, json={})
     with TestClient(edge_app) as client:
         response = client.get("/api/v1/users", headers={
-            "Authorization": f"Bearer {_fake_bearer()}",
+            "Authorization": f"Bearer {sign_edge_bearer()}",
             "X-Tenant-ID": str(uuid.uuid4()),
         })
     assert response.status_code == 200
