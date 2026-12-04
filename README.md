@@ -226,6 +226,14 @@ cleanup; the ACL owner separately checks the configured subject/scope binding
 and the atomic append deadline. Oversized, compressed and ambiguous bodies are
 rejected before forwarding.
 
+The statement routes under `/api/v1/acl/sociacl/statements/{scope}/` also forward
+`POST owner-chain-floor-read` and `POST owner-chain-floors-read` with
+`acl:statements:read`, and `POST owner-chain-floor-advance` and
+`POST owner-chain-floors-advance` with `acl:statements:write`. The JSON body
+limit is 2 KiB for a single floor and 192 KiB for a batch, matching ACL.
+These operations use the same exchanged key, tenant binding, body deadline
+and capacity limits. ACL owns the floor state and validates each request.
+
 ## Publication preparation
 
 Package and image qualification use fresh home, cache and project environments

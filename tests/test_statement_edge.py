@@ -24,6 +24,8 @@ PREFIX = '/api/v1/acl/sociacl/statements/forum/'
     ('append', 'acl:delegations:read', 403),
     ('snapshot', 'acl:delegations:write', 403),
     ('other', 'acl:delegations:read', 404),
+    ('owner-chain-floor-read', 'acl:statements:read', 404),
+    ('owner-chain-floors-advance', 'acl:delegations:write', 404),
 ])
 async def test_delegation_permissions_do_not_alias_statement_permissions(operation, granted, status):
     proxy = edge(); proxy._dispatch = AsyncMock()
@@ -94,6 +96,11 @@ async def test_body_boundary_and_timeout(monkeypatch):
     ({'tenant': None}, 403), ({'path': PREFIX+'other'}, 404),
     ({'path': PREFIX+'snapshot/'}, 404),
     ({'path': PREFIX+'append', 'scopes': 'acl:statements:read'}, 403),
+    ({'path': PREFIX+'owner-chain-floor-read', 'method': 'GET'}, 405),
+    ({'path': PREFIX+'owner-chain-floors-read', 'scopes': 'acl:statements:write'}, 403),
+    ({'path': PREFIX+'owner-chain-floor-advance', 'scopes': 'acl:statements:read'}, 403),
+    ({'path': PREFIX+'owner-chain-floors-advance', 'scopes': 'acl:statements:write', 'tenant': None}, 403),
+    ({'path': PREFIX+'owner-chain-floor-read/extra'}, 404),
 ])
 async def test_invalid_admission_never_reads_or_forwards(kwargs, status):
     proxy = edge()
@@ -125,9 +132,17 @@ async def test_capacity_is_bounded_partitioned_and_released():
 
 
 @respx.mock
-@pytest.mark.parametrize('operation,scope', [('snapshot', 'read'), ('append', 'write')])
-@pytest.mark.parametrize('collection', ['statements', 'delegations'])
-def test_exchanged_scope_reaches_owner_and_oversized_body_does_not(monkeypatch, operation, scope, collection):
+@pytest.mark.parametrize('collection,operation,scope,limit', [
+    ('statements', 'snapshot', 'read', 70_000),
+    ('statements', 'append', 'write', 70_000),
+    ('delegations', 'snapshot', 'read', 70_000),
+    ('delegations', 'append', 'write', 70_000),
+    ('statements', 'owner-chain-floor-read', 'read', 2_048),
+    ('statements', 'owner-chain-floor-advance', 'write', 2_048),
+    ('statements', 'owner-chain-floors-read', 'read', 192 * 1024),
+    ('statements', 'owner-chain-floors-advance', 'write', 192 * 1024),
+])
+def test_exchanged_scope_reaches_owner_and_oversized_body_does_not(monkeypatch, collection, operation, scope, limit):
     prefix = f"/api/v1/acl/sociacl/{collection}/forum/"
     monkeypatch.setenv('CPEDGE_ACL_SERVICE_URL', 'https://acl.owner')
     monkeypatch.setenv('CPEDGE_API_KEYS_SERVICE_URL', 'https://keys.owner')
@@ -139,13 +154,14 @@ def test_exchanged_scope_reaches_owner_and_oversized_body_does_not(monkeypatch, 
     app = FastAPI()
     register_gateway_cross_cutting(app)
     headers = {'X-Api-Key': 'private.key', 'X-Tenant-ID': tenant, 'Content-Type': 'application/json'}
+    body = b'{}' + b' ' * (limit - 2)
     with TestClient(app) as client:
-        assert client.post(prefix+operation, content=b'{}', headers=headers).status_code == 200
-        assert client.post(prefix+operation, content=b'x'*70001, headers=headers).status_code == 413
+        assert client.post(prefix+operation, content=body, headers=headers).status_code == 200
+        assert client.post(prefix+operation, content=body+b' ', headers=headers).status_code == 413
         assert client.post(prefix+operation, content=b'{}', headers={**headers, 'Content-Encoding': 'gzip'}).status_code == 415
     assert route.call_count == 1
     sent = route.calls[0].request
-    assert sent.content == b'{}'
+    assert sent.content == body
     assert 'x-api-key' not in sent.headers
     assert sent.headers['x-tenant-id'] == tenant
     from controlplane_identity.security.api_key_exchange_jwt import try_decode_api_key_session_jwt
