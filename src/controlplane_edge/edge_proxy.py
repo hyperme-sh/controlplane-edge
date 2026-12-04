@@ -166,18 +166,31 @@ _CONTACTS_PREFIX = "/api/v1/acl/sociacl/contacts"
 _GRAPH_PREFIXES = (_STATEMENT_PREFIX, "/api/v1/acl/sociacl/delegations", _CONTACTS_PREFIX)
 
 
-def statement_scope(path: str) -> str | None:
+_STATEMENT_BODY_LIMIT = 70_000
+_FLOOR_POLICIES = {
+    "owner-chain-floor-read": ("acl:statements:read", 2_048),
+    "owner-chain-floor-advance": ("acl:statements:write", 2_048),
+    "owner-chain-floors-read": ("acl:statements:read", 192 * 1024),
+    "owner-chain-floors-advance": ("acl:statements:write", 192 * 1024),
+}
+
+
+def statement_policy(path: str) -> tuple[str, int] | None:
     if path in {_CONTACTS_PREFIX + "/config", _CONTACTS_PREFIX + "/read"}:
-        return "acl:contacts:read"
+        return "acl:contacts:read", _STATEMENT_BODY_LIMIT
     if path == _CONTACTS_PREFIX + "/write":
-        return "acl:contacts:write"
-    match = re.fullmatch(r"/api/v1/acl/sociacl/(statements|delegations)/[A-Za-z0-9_-]{1,128}/(snapshot|append)", path)
+        return "acl:contacts:write", 1_400_000
+    match = re.fullmatch(r"/api/v1/acl/sociacl/(statements|delegations)/[A-Za-z0-9_-]{1,128}/([a-z-]+)", path)
     if match is None:
         return None
-    return "acl:" + match[1] + ":" + ("read" if match[2] == "snapshot" else "write")
+    collection, operation = match.groups()
+    if operation in ("snapshot", "append"):
+        access = "read" if operation == "snapshot" else "write"
+        return f"acl:{collection}:{access}", _STATEMENT_BODY_LIMIT
+    return _FLOOR_POLICIES.get(operation) if collection == "statements" else None
 
 
-async def statement_body(request: Request, *, limit: int = 70000) -> bytes:
+async def statement_body(request: Request, *, limit: int = _STATEMENT_BODY_LIMIT) -> bytes:
     if request.headers.getlist("content-encoding") not in ([], ["identity"]):
         raise StorageBodyError(415)
     types = request.headers.getlist("content-type")
@@ -251,9 +264,10 @@ class EdgeProxyMiddleware(BaseHTTPMiddleware):
         if match and match.service_id == "acl" and "%" in request.url.path:
             return Response(status_code=400)
         if match and match.service_id == "acl" and request.url.path.startswith(_GRAPH_PREFIXES):
-            required = statement_scope(request.url.path)
-            if required is None:
+            policy = statement_policy(request.url.path)
+            if policy is None:
                 return Response(status_code=404)
+            required, body_limit = policy
             if request.method != "POST":
                 return Response(status_code=405, headers={"Allow": "POST"})
             claims = getattr(request.state, "jwt_claims", None) or {}
@@ -281,7 +295,7 @@ class EdgeProxyMiddleware(BaseHTTPMiddleware):
                 release_tenant()
                 return Response(status_code=429, headers={"Retry-After": "1"})
             try:
-                response = await self._dispatch(request, call_next)
+                response = await self._dispatch(request, call_next, statement_limit=body_limit)
                 return StorageCapacityResponse(response, self._statement_capacity, borrower, release_tenant)
             except BaseException:
                 self._statement_capacity.release_on_behalf_of(borrower)
@@ -381,7 +395,7 @@ class EdgeProxyMiddleware(BaseHTTPMiddleware):
                 raise
         return await self._dispatch(request, call_next)
 
-    async def _dispatch(self, request: Request, call_next) -> Response:
+    async def _dispatch(self, request: Request, call_next, *, statement_limit: int | None = None) -> Response:
         if locked_monolith_checkout_path(request.url.path):
             return JSONResponse(
                 status_code=410,
@@ -465,11 +479,9 @@ class EdgeProxyMiddleware(BaseHTTPMiddleware):
             except TimeoutError:
                 return Response(status_code=408)
             body = bytes(payload)
-        elif match.service_id == "acl" and request.url.path.startswith(_GRAPH_PREFIXES):
+        elif statement_limit is not None:
             try:
-                body = await statement_body(
-                    request, limit=1_400_000 if request.url.path == _CONTACTS_PREFIX + "/write" else 70000
-                )
+                body = await statement_body(request, limit=statement_limit)
             except StorageBodyError as exc:
                 return Response(status_code=exc.status)
             except TimeoutError:
