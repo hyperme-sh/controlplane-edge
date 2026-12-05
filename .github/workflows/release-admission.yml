@@ -29,8 +29,19 @@ jobs:
           echo "ref=refs/tags/$REQUESTED_VERSION" >>"$GITHUB_OUTPUT"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: ${{ steps.tag.outputs.ref }}
+          ref: ${{ github.sha }}
+          fetch-depth: 0
           persist-credentials: false
+      - name: Check out the tagged default-branch revision
+        env:
+          RELEASE_REF: ${{ steps.tag.outputs.ref }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          revision=$(git rev-parse --verify "${RELEASE_REF}^{commit}")
+          git merge-base --is-ancestor "$revision" "refs/remotes/origin/$DEFAULT_BRANCH"
+          git checkout --detach "$revision"
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d
         with:
           version: '0.11.26'
@@ -38,6 +49,7 @@ jobs:
           enable-cache: false
       - name: Verify the candidate wheel at the version tag
         env:
+          UV_NO_CACHE: '1'
           REQUESTED_VERSION: ${{ github.ref_type == 'tag' && github.ref_name || inputs.version }}
         shell: bash
         run: |
