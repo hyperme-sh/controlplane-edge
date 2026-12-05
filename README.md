@@ -234,6 +234,12 @@ limit is 2 KiB for a single floor and 192 KiB for a batch, matching ACL.
 These operations use the same exchanged key, tenant binding, body deadline
 and capacity limits. ACL owns the floor state and validates each request.
 
+The `s3rch-forum-agent` statement scope forwards `POST test-signup`,
+`POST test-squad-controller` and `POST test-squad-retirement` with the
+`acl:statements:test-signup` service-key scope. The JSON body limit is 4 KiB.
+ACL independently requires the tenant and subject to match its TEST signup
+binding.
+
 ## Publication preparation
 
 Package and image qualification use fresh home, cache and project environments

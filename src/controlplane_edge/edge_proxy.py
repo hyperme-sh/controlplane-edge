@@ -173,6 +173,7 @@ _FLOOR_POLICIES = {
     "owner-chain-floors-read": ("acl:statements:read", 192 * 1024),
     "owner-chain-floors-advance": ("acl:statements:write", 192 * 1024),
 }
+_SQUAD_TEST_OPERATIONS = frozenset(("test-signup", "test-squad-controller", "test-squad-retirement"))
 
 
 def statement_policy(path: str) -> tuple[str, int] | None:
@@ -180,13 +181,15 @@ def statement_policy(path: str) -> tuple[str, int] | None:
         return "acl:contacts:read", _STATEMENT_BODY_LIMIT
     if path == _CONTACTS_PREFIX + "/write":
         return "acl:contacts:write", 1_400_000
-    match = re.fullmatch(r"/api/v1/acl/sociacl/(statements|delegations)/[A-Za-z0-9_-]{1,128}/([a-z-]+)", path)
+    match = re.fullmatch(r"/api/v1/acl/sociacl/(statements|delegations)/([A-Za-z0-9_-]{1,128})/([a-z-]+)", path)
     if match is None:
         return None
-    collection, operation = match.groups()
+    collection, scope, operation = match.groups()
     if operation in ("snapshot", "append"):
         access = "read" if operation == "snapshot" else "write"
         return f"acl:{collection}:{access}", _STATEMENT_BODY_LIMIT
+    if collection == "statements" and scope == "s3rch-forum-agent" and operation in _SQUAD_TEST_OPERATIONS:
+        return "acl:statements:test-signup", 4_096
     return _FLOOR_POLICIES.get(operation) if collection == "statements" else None
 
 
