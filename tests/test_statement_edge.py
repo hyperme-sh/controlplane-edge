@@ -15,6 +15,7 @@ from controlplane_edge.edge_proxy import EdgeProxyMiddleware, StorageBodyError, 
 from controlplane_edge.register_cross_cutting import register_gateway_cross_cutting
 
 PREFIX = '/api/v1/acl/sociacl/statements/forum/'
+SQUAD_PREFIX = '/api/v1/acl/sociacl/statements/s3rch-forum-agent/'
 
 
 @pytest.mark.asyncio
@@ -101,6 +102,9 @@ async def test_body_boundary_and_timeout(monkeypatch):
     ({'path': PREFIX+'owner-chain-floor-advance', 'scopes': 'acl:statements:read'}, 403),
     ({'path': PREFIX+'owner-chain-floors-advance', 'scopes': 'acl:statements:write', 'tenant': None}, 403),
     ({'path': PREFIX+'owner-chain-floor-read/extra'}, 404),
+    ({'path': PREFIX+'test-squad-controller', 'scopes': 'acl:statements:test-signup'}, 404),
+    ({'path': SQUAD_PREFIX+'test-signup', 'scopes': 'acl:statements:write'}, 403),
+    ({'path': SQUAD_PREFIX+'test-squad-retirement', 'method': 'GET', 'scopes': 'acl:statements:test-signup'}, 405),
 ])
 async def test_invalid_admission_never_reads_or_forwards(kwargs, status):
     proxy = edge()
@@ -141,9 +145,12 @@ async def test_capacity_is_bounded_partitioned_and_released():
     ('statements', 'owner-chain-floor-advance', 'write', 2_048),
     ('statements', 'owner-chain-floors-read', 'read', 192 * 1024),
     ('statements', 'owner-chain-floors-advance', 'write', 192 * 1024),
+    ('statements', 'test-signup', 'test-signup', 4_096),
+    ('statements', 'test-squad-controller', 'test-signup', 4_096),
+    ('statements', 'test-squad-retirement', 'test-signup', 4_096),
 ])
 def test_exchanged_scope_reaches_owner_and_oversized_body_does_not(monkeypatch, collection, operation, scope, limit):
-    prefix = f"/api/v1/acl/sociacl/{collection}/forum/"
+    prefix = SQUAD_PREFIX if scope == 'test-signup' else f"/api/v1/acl/sociacl/{collection}/forum/"
     monkeypatch.setenv('CPEDGE_ACL_SERVICE_URL', 'https://acl.owner')
     monkeypatch.setenv('CPEDGE_API_KEYS_SERVICE_URL', 'https://keys.owner')
     tenant = str(uuid.uuid4())
