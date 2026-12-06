@@ -27,6 +27,7 @@ SQUAD_PREFIX = '/api/v1/acl/sociacl/statements/s3rch-forum-agent/'
     ('other', 'acl:delegations:read', 404),
     ('owner-chain-floor-read', 'acl:statements:read', 404),
     ('owner-chain-floors-advance', 'acl:delegations:write', 404),
+    ('owner-chain-resolve', 'acl:statements:resolve-owner-chain', 404),
 ])
 async def test_delegation_permissions_do_not_alias_statement_permissions(operation, granted, status):
     proxy = edge(); proxy._dispatch = AsyncMock()
@@ -102,6 +103,8 @@ async def test_body_boundary_and_timeout(monkeypatch):
     ({'path': PREFIX+'owner-chain-floor-advance', 'scopes': 'acl:statements:read'}, 403),
     ({'path': PREFIX+'owner-chain-floors-advance', 'scopes': 'acl:statements:write', 'tenant': None}, 403),
     ({'path': PREFIX+'owner-chain-floor-read/extra'}, 404),
+    ({'path': PREFIX+'owner-chain-resolve', 'scopes': 'acl:statements:resolve-owner-chain'}, 404),
+    ({'path': SQUAD_PREFIX+'owner-chain-resolve', 'scopes': 'acl:statements:write'}, 403),
     ({'path': PREFIX+'test-squad-controller', 'scopes': 'acl:statements:test-signup'}, 404),
     ({'path': SQUAD_PREFIX+'test-signup', 'scopes': 'acl:statements:write'}, 403),
     ({'path': SQUAD_PREFIX+'test-squad-retirement', 'method': 'GET', 'scopes': 'acl:statements:test-signup'}, 405),
@@ -145,12 +148,13 @@ async def test_capacity_is_bounded_partitioned_and_released():
     ('statements', 'owner-chain-floor-advance', 'write', 2_048),
     ('statements', 'owner-chain-floors-read', 'read', 192 * 1024),
     ('statements', 'owner-chain-floors-advance', 'write', 192 * 1024),
+    ('statements', 'owner-chain-resolve', 'resolve-owner-chain', 2_048),
     ('statements', 'test-signup', 'test-signup', 4_096),
     ('statements', 'test-squad-controller', 'test-signup', 4_096),
     ('statements', 'test-squad-retirement', 'test-signup', 4_096),
 ])
 def test_exchanged_scope_reaches_owner_and_oversized_body_does_not(monkeypatch, collection, operation, scope, limit):
-    prefix = SQUAD_PREFIX if scope == 'test-signup' else f"/api/v1/acl/sociacl/{collection}/forum/"
+    prefix = SQUAD_PREFIX if scope in ('test-signup', 'resolve-owner-chain') else f"/api/v1/acl/sociacl/{collection}/forum/"
     monkeypatch.setenv('CPEDGE_ACL_SERVICE_URL', 'https://acl.owner')
     monkeypatch.setenv('CPEDGE_API_KEYS_SERVICE_URL', 'https://keys.owner')
     tenant = str(uuid.uuid4())

@@ -190,6 +190,8 @@ def statement_policy(path: str) -> tuple[str, int] | None:
         return f"acl:{collection}:{access}", _STATEMENT_BODY_LIMIT
     if collection == "statements" and scope == "s3rch-forum-agent" and operation in _SQUAD_TEST_OPERATIONS:
         return "acl:statements:test-signup", 4_096
+    if (collection, scope, operation) == ("statements", "s3rch-forum-agent", "owner-chain-resolve"):
+        return "acl:statements:resolve-owner-chain", 2_048
     return _FLOOR_POLICIES.get(operation) if collection == "statements" else None
 
 
