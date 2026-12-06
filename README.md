@@ -234,6 +234,12 @@ limit is 2 KiB for a single floor and 192 KiB for a batch, matching ACL.
 These operations use the same exchanged key, tenant binding, body deadline
 and capacity limits. ACL owns the floor state and validates each request.
 
+The TEST s3r.ch exchange uses `POST owner-chain-resolve` on
+`s3rch-forum-agent` with the dedicated `acl:statements:resolve-owner-chain`
+scope and a 2 KiB body limit. Edge applies the same tenant and capacity
+checks. ACL reads, validates, advances, and reads back the floor in one
+protected transaction.
+
 The `s3rch-forum-agent` statement scope forwards `POST test-signup`,
 `POST test-squad-controller` and `POST test-squad-retirement` with the
 `acl:statements:test-signup` service-key scope. The JSON body limit is 4 KiB.
