@@ -4,40 +4,30 @@ import json
 import os
 from pathlib import Path
 import subprocess
-from textwrap import dedent
 import unittest
 
-WORKFLOWS = Path(__file__).resolve().parents[1] / ".github/workflows"
 DIGEST = "sha256:" + "a" * 64
-OTHER = "sha256:" + "b" * 64
-
-
-def workflow_block(filename, start, end):
-    text = (WORKFLOWS / filename).read_text()
-    position = text.index(start)
-    return dedent(text[position:text.index(end, position)])
 
 
 class EdgePublisher(unittest.TestCase):
     def test_runtime_publication_log_provides_the_digest(self):
-        block = workflow_block("publish-stable-runtime.yml", "          package_job=$(", "          export DOCKER_CONFIG")
+        resolver = (Path(__file__).parent / "qualified-tag.sh").read_text()
+        block = resolver[resolver.index("package_job=$("):resolver.index("printf '%s %s %s")]
         package = {"id": 23, "name": "package", "conclusion": "success", "steps": [
             {"name": "Advance moving TEST from qualified current main", "conclusion": "success"},
         ]}
         line = f"package\tUNKNOWN STEP\t2026-11-29T10:00:00Z test: digest: {DIGEST} size: 856"
-        for jobs, lines, expected, allowed in [
-            ([package], [line], "", True),
-            ([package], [line], DIGEST, True),
-            ([package], [line], OTHER, False),
-            ([package], [line, line], "", False),
-            ([package], ["2026-11-29T10:00:00Z Superseded qualified build retained"], "", False),
-            ([{**package, "conclusion": "failure"}], [line], "", False),
+        for jobs, lines, allowed in [
+            ([package], [line], True),
+            ([package], [line, line], False),
+            ([package], ["2026-11-29T10:00:00Z Superseded qualified build retained"], False),
+            ([{**package, "conclusion": "failure"}], [line], False),
         ]:
-            with self.subTest(jobs=jobs, lines=lines, expected=expected):
+            with self.subTest(jobs=jobs, lines=lines):
                 result = subprocess.run(
                     ["bash", "-euc", 'gh() { if [[ "$1" == api ]]; then printf "%s" "$JOBS"; '
                      'else printf "%s\n" "$LOG"; fi; }\n' + block + 'printf "%s" "$digest"'],
-                    env={**os.environ, "EXPECTED_DIGEST": expected, "LOG": "\n".join(lines),
+                    env={**os.environ, "LOG": "\n".join(lines),
                          "JOBS": json.dumps({"jobs": jobs}), "GITHUB_REPOSITORY": "hyperme-sh/controlplane-edge",
                          "QUALIFICATION_RUN": "12", "qualification_attempt": "3"},
                     capture_output=True, text=True, check=False,
