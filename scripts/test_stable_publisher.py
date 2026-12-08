@@ -10,6 +10,16 @@ DIGEST = "sha256:" + "a" * 64
 
 
 class EdgePublisher(unittest.TestCase):
+    def test_registry_write_job_only_receives_verified_outputs(self):
+        workflow = (Path(__file__).resolve().parents[1] / ".github/workflows/publish-stable-runtime.yml").read_text()
+        qualify, publish = workflow.split("  publish:\n")
+        self.assertIn("actions/checkout@", qualify)
+        self.assertNotIn("packages: write", qualify)
+        self.assertIn("packages: write", publish)
+        self.assertNotIn("actions/checkout@", publish)
+        for output in ["digest", "revision", "wheel"]:
+            self.assertIn(f"needs.qualify.outputs.{output}", publish)
+
     def test_runtime_publication_log_provides_the_digest(self):
         resolver = (Path(__file__).parent / "qualified-tag.sh").read_text()
         block = resolver[resolver.index("package_job=$("):resolver.index("printf '%s %s %s")]
