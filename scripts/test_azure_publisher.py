@@ -175,7 +175,7 @@ else:
 class StableOCIInputContract(unittest.TestCase):
     def test_tag_admission_and_qualification_supply_the_azure_image(self):
         step = WORKFLOW.read_text().split("- name: Resolve admission and qualification for the tagged release", 1)[1]
-        script = dedent(step.split("run: |\n", 1)[1].split("\n      - name:", 1)[0])
+        script = dedent(step.split("run: |\n", 1)[1].split("\n  publish:", 1)[0])
         for failure in ("", "workflow", "revision"):
             with self.subTest(failure=failure), TemporaryDirectory() as directory:
                 root = Path(directory)
@@ -195,3 +195,13 @@ class StableOCIInputContract(unittest.TestCase):
                     self.assertEqual(result.returncode, 0, result.stderr)
                     self.assertEqual(output.read_text().splitlines(), [
                         "revision=" + "a" * 40, "digest=sha256:" + "c" * 64, "wheel=" + "b" * 64])
+
+
+class PublisherIsolation(unittest.TestCase):
+    def test_azure_identity_is_isolated_from_repository_code(self):
+        workflow = (Path(__file__).resolve().parents[1] / ".github/workflows/publish-azure-runtime.yml").read_text()
+        qualify, publish = workflow.split("  publish:\n")
+        assert "actions/checkout@" in qualify and "id-token: write" not in qualify
+        assert "needs: qualify" in publish and "id-token: write" in publish
+        assert "needs.qualify.outputs.digest" in publish
+        assert "actions/checkout@" not in publish and "bash scripts/" not in publish
