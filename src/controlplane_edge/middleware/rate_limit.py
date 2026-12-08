@@ -10,6 +10,7 @@ from starlette.responses import JSONResponse, Response
 
 from controlplane_edge.rate_limiter import TenantUserRateLimiter
 from controlplane_edge.middleware.policy import bot_agent_route
+from controlplane_edge.network_genesis import PUBLIC as NETWORK_PUBLIC
 from controlplane_edge.public_paths import (
     is_issuer_session_end_path,
     is_machine_identity_path,
@@ -46,6 +47,7 @@ class GatewayRateLimitMiddleware(BaseHTTPMiddleware):
             and not is_issuer_session_end_path(path, request.method)
             and not signed_webhook
             and not is_witness_policy_path(path, request.method)
+            and (request.method, path) not in NETWORK_PUBLIC
             and not is_contact_lane_path(path, request.method)
         ):
             return await call_next(request)
@@ -60,6 +62,7 @@ class GatewayRateLimitMiddleware(BaseHTTPMiddleware):
             or is_issuer_session_end_path(path, request.method)
             or signed_webhook
             or is_witness_policy_path(path, request.method)
+            or (request.method, path) in NETWORK_PUBLIC
             or is_contact_lane_path(path, request.method)
         ):
             # The tenant header on these routes is unauthenticated; one bucket
