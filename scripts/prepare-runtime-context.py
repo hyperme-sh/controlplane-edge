@@ -7,6 +7,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tomllib
 
 root = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location("fixtures", root / "scripts/verify_dependency_fixtures.py")
@@ -25,7 +26,7 @@ def prepare(distribution, output):
     known = {r["distribution"]: r for r in records}
     if not private or private - known.keys():
         raise ValueError("Every runtime Git dependency requires a verified exact-source wheel")
-    arguments = base + [arg for name in sorted(private) for arg in ["--no-emit-package", name]]
+    arguments = base + ["--no-emit-package", "ckzg"] + [arg for name in sorted(private) for arg in ["--no-emit-package", name]]
     public = subprocess.check_output(arguments, cwd=root, text=True)
     if "git+" in public or re.search(r"^\S+ @ ", public, re.M):
         raise ValueError("Runtime public lock cannot contain direct source references")
@@ -42,6 +43,12 @@ def prepare(distribution, output):
         shutil.copyfile(root / name, output / name)
     shutil.copytree(root / '.github/workflows/third-party-notices', output / 'licenses')
     shutil.copyfile(root / 'scripts/prepare_notices.py', output / 'prepare_notices.py')
+    locked = tomllib.loads((root / 'uv.lock').read_text())['package']
+    ckzg, = (package for package in locked if package['name'] == 'ckzg')
+    for name in ('fetch-locked-ckzg.py', 'ckzg-build-requirements.txt'):
+        shutil.copyfile(root / 'scripts' / name, output / name)
+    (output / 'ckzg-source.json').write_text(
+        json.dumps({'version': ckzg['version'], 'sdist': ckzg['sdist']}) + '\n')
     inventory = {p.relative_to(output).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
                  for p in sorted(output.rglob("*")) if p.is_file()}
     (output / "inventory.json").write_text(json.dumps(inventory, sort_keys=True, indent=2) + "\n")
