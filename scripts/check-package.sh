@@ -53,7 +53,7 @@ trap cleanup EXIT
 uv run --frozen "${run_options[@]}" pytest "${test_selection[@]}" --junitxml="$scratch/source.xml"
 uv build --out-dir "$scratch/dist"
 uv run --frozen "${run_options[@]}" python scripts/verify_wheel.py "$scratch/dist"
-python3 scripts/export_release_contract.py "$scratch"/dist/*.whl --output "$scratch/contract"
+python3 scripts/export_release_contract.py "$scratch"/dist/*.whl > "$scratch/wheel-identity.json"
 uv export --frozen "${export_options[@]}" --no-emit-project --format requirements-txt --output-file "$scratch/requirements.txt" >/dev/null
 uv venv --python 3.13 "$scratch/venv"
 uv pip sync --python "$scratch/venv/bin/python" "$scratch/requirements.txt"
@@ -90,7 +90,8 @@ if [[ -n "${RELEASE_ARTIFACT_DIR:-}" ]]; then
 fi
 
 if [[ -n "${PREPARATION_EVIDENCE_DIR:-}" ]]; then
-  python3 scripts/export_release_contract.py "$scratch"/dist/*.whl --output "$PREPARATION_EVIDENCE_DIR"
+  mkdir -p "$PREPARATION_EVIDENCE_DIR"
+  cp "$scratch/wheel-identity.json" "$PREPARATION_EVIDENCE_DIR/"
 fi
 
 python3 scripts/verify-test-results.py "$scratch/source.xml" "$scratch/wheel.xml" "$scratch/sdist.xml"

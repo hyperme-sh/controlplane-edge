@@ -7,18 +7,6 @@ on:
         description: Exact approved stable version tag
         required: true
         type: string
-      qualification_run:
-        description: Successful main runtime publication run
-        required: true
-        type: string
-      digest:
-        description: Optional expected OCI manifest digest (verification only)
-        required: false
-        type: string
-      admission_run:
-        description: Successful release admission run for the version tag
-        required: true
-        type: string
 
 permissions: {}
 concurrency:
@@ -35,65 +23,19 @@ jobs:
       contents: read
       packages: write
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
       - name: Promote the qualified owner image
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ inputs.version }}
-          QUALIFICATION_RUN: ${{ inputs.qualification_run }}
-          ADMISSION_RUN: ${{ inputs.admission_run }}
-          EXPECTED_DIGEST: ${{ inputs.digest }}
         shell: bash
         run: |
           set -euo pipefail
-          [[ "$VERSION" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
-          [[ "$QUALIFICATION_RUN" =~ ^[1-9][0-9]*$ && "$ADMISSION_RUN" =~ ^[1-9][0-9]*$ ]]
-          component=${GITHUB_REPOSITORY#*/}
-          tag_sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/$VERSION" --jq .sha)
-          [[ "$tag_sha" =~ ^[a-f0-9]{40}$ ]]
-          gh api "repos/$GITHUB_REPOSITORY/contents/releases/candidate/release.json?ref=$tag_sha" --jq .content |
-            base64 -d |
-            jq -e --arg component "$component" --arg version "${VERSION#v}" \
-              '.components[$component].version == $version' >/dev/null
-
-          verify_run() {
-            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$1" |
-              jq -e --arg sha "$tag_sha" --arg event "$2" --arg branch "$3" --arg path "$4" '
-                select(.head_sha == $sha and .event == $event and .head_branch == $branch and
-                .path == $path and .head_repository.full_name == .repository.full_name and
-                .conclusion == "success")
-              '
-          }
-          admission=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$ADMISSION_RUN" | jq -e \
-            --arg sha "$tag_sha" --arg version "$VERSION" '
-              select(.path == ".github/workflows/release-admission.yml" and .conclusion == "success" and
-                .head_repository.full_name == .repository.full_name and
-                ((.event == "push" and .head_sha == $sha and .head_branch == $version) or
-                 (.event == "workflow_dispatch" and .head_branch == "main")))')
-          admission_attempt=$(jq -er .run_attempt <<<"$admission")
-          admission_jobs=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$ADMISSION_RUN/attempts/$admission_attempt/jobs?per_page=100" |
-            jq -es '[.[].jobs[] | select(.conclusion == "success")]')
-          job=$(jq -er '.[] | select(.name == "Admit the exact Edge runtime wheel") | .id' <<<"$admission_jobs")
-          [[ "$job" =~ ^[1-9][0-9]*$ ]]
-          gh run view "$ADMISSION_RUN" --repo "$GITHUB_REPOSITORY" --attempt "$admission_attempt" --job "$job" --log |
-            sed -nE 's/^.*(\{"admitted_version":.*\})\r?$/\1/p' |
-            jq -es --arg version "$VERSION" --arg revision "$tag_sha" '
-              . == [{admitted_version:$version,revision:$revision}]' >/dev/null
-          qualified=$(verify_run "$QUALIFICATION_RUN" push main .github/workflows/package.yml)
-          qualification_attempt=$(jq -er .run_attempt <<<"$qualified")
-          package_job=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$QUALIFICATION_RUN/attempts/$qualification_attempt/jobs?per_page=100" |
-            jq -ers '
-              [.[].jobs[] | select(.name == "package" and .conclusion == "success" and
-                any(.steps[]; .name == "Advance moving TEST from qualified current main" and .conclusion == "success"))
-                | .id] | select(length == 1) | .[0]
-            ')
-          [[ "$package_job" =~ ^[1-9][0-9]*$ ]]
-          digest=$(gh run view "$QUALIFICATION_RUN" --repo "$GITHUB_REPOSITORY" --attempt "$qualification_attempt"             --job "$package_job" --log |
-            sed -nE 's/^[^[:cntrl:]]+\t[^[:cntrl:]]+\t[^[:space:]]+ test: digest: (sha256:[a-f0-9]{64}) size: [0-9]+\r?$/\1/p')
-          [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
-          if [[ -n "$EXPECTED_DIGEST" && "$EXPECTED_DIGEST" != "$digest" ]]; then
-            echo 'Supplied digest differs from the qualified Edge manifest' >&2
-            exit 1
-          fi
+          qualification=$(bash scripts/qualified-tag.sh "$VERSION")
+          read -r tag_sha digest wheel <<<"$qualification"
 
           export DOCKER_CONFIG
           DOCKER_CONFIG=$(mktemp -d "$RUNNER_TEMP/owner-stable-registry.XXXXXX")
@@ -116,8 +58,9 @@ jobs:
             "docker://$source" "dir:$snapshot"
           printf '%s  %s\n' "${digest#sha256:}" "$snapshot/manifest.json" | sha256sum --check --status
           config=$(skopeo --override-os linux --override-arch amd64 inspect --config "dir:$snapshot")
-          jq -e --arg sha "$tag_sha" '
-            .config.Labels["org.opencontainers.image.revision"] == $sha
+          jq -e --arg sha "$tag_sha" --arg wheel "$wheel" '
+            .config.Labels["org.opencontainers.image.revision"] == $sha and
+            .config.Labels["sh.hyperme.qualified-wheel-sha256"] == $wheel
           ' <<<"$config" >/dev/null
 
           if docker manifest inspect "$target" >/dev/null 2>"$DOCKER_CONFIG/lookup.err"; then
@@ -131,6 +74,4 @@ jobs:
             exit 1
           fi
           test "$(digest_of "$target")" = "$digest"
-          jq -cn --arg version "$VERSION" --arg revision "$tag_sha" --arg repository "$repository" \
-            --arg digest "$digest" '{schema_version:1,version:$version,revision:$revision,repository:$repository,digest:$digest}' |
-            tee -a "$GITHUB_STEP_SUMMARY"
+          printf 'Verified %s at %s from %s\n' "$target" "$digest" "$tag_sha" >> "$GITHUB_STEP_SUMMARY"
