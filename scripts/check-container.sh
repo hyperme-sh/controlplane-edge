@@ -17,7 +17,7 @@ wheel=$(sha256sum "$scratch"/context/*.whl | cut -d ' ' -f 1)
 docker build --build-arg "GIT_SHA=$GITHUB_SHA" --build-arg "WHEEL_SHA256=$wheel" -t "$QUALIFIED_IMAGE_REF" "$scratch/context"
 bash scripts/audit-container.sh "$QUALIFIED_IMAGE_REF"
 image=$(docker image inspect "$QUALIFIED_IMAGE_REF" --format '{{.Id}}')
-test "$(docker image inspect "$image" --format '{{.Config.User}}')" = '65532:65532'
+[[ "$(docker image inspect "$image" --format '{{.Config.User}}')" = '65532:65532' ]]
 docker image inspect "$image" --format 'Qualified Edge runtime {{.Os}}/{{.Architecture}} ({{.Size}} bytes)'
 container=$(docker run -d --network none -e EDGE_SECRETS_REQUIRED=false --read-only --tmpfs /tmp:rw,noexec,nosuid "$image")
 for attempt in $(seq 1 60); do

@@ -10,7 +10,7 @@ if [[ "$current" != "$GITHUB_SHA" ]]; then
   exit 0
 fi
 image=$(docker image inspect "$QUALIFIED_IMAGE_REF" --format '{{.Id}}')
-test "$(docker image inspect "$image" --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}')" = "$GITHUB_SHA"
+[[ "$(docker image inspect "$image" --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}')" = "$GITHUB_SHA" ]]
 export DOCKER_CONFIG=$(mktemp -d "$RUNNER_TEMP/edge-channel-login.XXXXXX")
 channel="ghcr.io/${GITHUB_REPOSITORY,,}/runtime:test"
 trap 'docker image rm "$channel" >/dev/null 2>&1 || true; rm -rf -- "$DOCKER_CONFIG"' EXIT
@@ -19,9 +19,9 @@ docker tag "$image" "$channel"
 docker push "$channel"
 candidate="${channel%:test}:sha-$GITHUB_SHA"
 docker buildx imagetools create --prefer-index=false --tag "$candidate" "$channel"
-test "$(docker buildx imagetools inspect "$candidate" --format '{{.Manifest.Digest}}')" = \
-  "$(docker buildx imagetools inspect "$channel" --format '{{.Manifest.Digest}}')"
+[[ "$(docker buildx imagetools inspect "$candidate" --format '{{.Manifest.Digest}}')" = \
+  "$(docker buildx imagetools inspect "$channel" --format '{{.Manifest.Digest}}')" ]]
 docker pull "$channel"
-test "$(docker image inspect "$channel" --format '{{.Id}}')" = "$image"
-test "$(docker image inspect "$channel" --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}')" = "$GITHUB_SHA"
+[[ "$(docker image inspect "$channel" --format '{{.Id}}')" = "$image" ]]
+[[ "$(docker image inspect "$channel" --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}')" = "$GITHUB_SHA" ]]
 echo "$channel tracks qualified main $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"

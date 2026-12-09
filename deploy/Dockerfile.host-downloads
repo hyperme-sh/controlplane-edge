@@ -3,6 +3,7 @@
 FROM ghcr.io/fyberlabs/controlplane-edge:a78e267be69af4a4fd49d2dc406b2478279fc7af
 RUN echo '94b52515b74db0c9b85efc39bf447ee0aeb5f7de3d49f9d26eb0954eb7c120a6  /app/controlplane-edge/src/controlplane_edge/public_hypermesh_browse.py' | sha256sum -c -
 COPY src/controlplane_edge/public_hypermesh_browse.py /app/controlplane-edge/src/controlplane_edge/public_hypermesh_browse.py
+USER 65532:65532
 RUN /app/.venv/bin/python -c "from controlplane_edge.public_paths import is_public_path; p='/api/v1/hypermesh/public/host-releases/test/115-owner/hypermesh-deploy_0.0.115_darwin_arm64'; assert is_public_path(p, 'GET'); assert not is_public_path(p, 'POST'); assert not is_public_path('/api/v1/hypermesh/devices', 'GET'); assert not is_public_path(p + '.key', 'GET'); import api"
 ARG OWNER_REVISION
 LABEL sh.hyperme.owner-repository="hyperme-sh/controlplane-edge" \

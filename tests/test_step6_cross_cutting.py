@@ -132,3 +132,14 @@ async def test_grpc_echo_with_metadata(trusted_edge_issuer) -> None:
             )
             out = await stub.EchoUser(req, metadata=md, timeout=5.0)
             assert out.id == req.id
+
+
+def test_public_origins_do_not_enable_credentialed_preflight(monkeypatch):
+    monkeypatch.setenv("CPEDGE_CORS_ORIGINS", "*")
+    app = FastAPI()
+    register_gateway_cross_cutting(app)
+    response = TestClient(app).options(
+        "/public", headers={"Origin": "https://client.test", "Access-Control-Request-Method": "GET"}
+    )
+    assert response.status_code == 200
+    assert "access-control-allow-credentials" not in response.headers
