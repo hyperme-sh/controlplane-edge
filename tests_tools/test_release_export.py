@@ -19,18 +19,13 @@ def wheel(tmp_path, version='0.2.0', change=None):
     return path
 
 
-def test_metadata_change_preserves_complete_runtime_contract(tmp_path):
-    a,_ = exporter.snapshot(wheel(tmp_path));b,e = exporter.snapshot(wheel(tmp_path,'0.24.0'))
-    assert a == b
-    assert e['version'] == '0.24.0'
-    assert e['wheel_sha256'] == hashlib.sha256((tmp_path/'test.whl').read_bytes()).hexdigest()
-
-
-def test_runtime_change_is_detected_without_execution(tmp_path):
-    first,_=exporter.snapshot(wheel(tmp_path))
-    def change(f):f['controlplane_edge/model.py']=b'raise RuntimeError("do not import")\n'
-    second,_=exporter.snapshot(wheel(tmp_path,change=change))
-    assert first != second
+def test_identity_matches_the_complete_built_wheel(tmp_path):
+    path = wheel(tmp_path)
+    evidence = exporter.snapshot(path)
+    assert evidence == {"version": "0.2.0", "wheel_sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
+    different_version = exporter.snapshot(wheel(tmp_path, "0.2.1"))
+    assert different_version["version"] == "0.2.1"
+    assert different_version["wheel_sha256"] != evidence["wheel_sha256"]
 
 
 @pytest.mark.parametrize('change',[

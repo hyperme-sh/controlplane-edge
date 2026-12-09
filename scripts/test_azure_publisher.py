@@ -37,6 +37,13 @@ elif command == "docker":
     else:
         assert args[:3] == ["buildx", "imagetools", "inspect"], args
         reference = args[3]
+        if args[-1] == "{{json .Image}}":
+            assert reference == f"ghcr.io/hyperme-sh/{repository}/runtime@{digest}"
+            failure = os.environ["DIGEST_MISMATCH"]
+            labels = {"org.opencontainers.image.revision": "" if failure == "revision" else os.environ["REVISION"],
+                      "sh.hyperme.qualified-wheel-sha256": "" if failure == "wheel" else os.environ["WHEEL"]}
+            print(json.dumps({"config": {"Labels": labels}}))
+            sys.exit(0)
         assert reference in {f"ghcr.io/hyperme-sh/{repository}/runtime:v1.2.3", f"{server}/{repository}:v1.2.3"}, args
         actual = "sha256:" + "b" * 64 if os.environ["DIGEST_MISMATCH"] == "digest" else digest
         print(json.dumps({"digest": actual}))
@@ -79,7 +86,7 @@ class PublisherContract(unittest.TestCase):
     def test_publisher_verifies_registry_digests(self):
         workflow = WORKFLOW.read_text()
         self.assertIn("    environment: edge-azure-release", workflow)
-        for failure in ("", "tag", "manifest", "digest"):
+        for failure in ("", "tag", "manifest", "digest", "revision", "wheel"):
             with self.subTest(failure=failure), TemporaryDirectory() as directory:
                 run_case(Path(directory), failure)
 
@@ -102,6 +109,8 @@ def run_case(tmp_path, mismatch):
         "GITHUB_STEP_SUMMARY": str(summary),
         "DIGEST": "sha256:" + "a" * 64,
         "VERSION_TAG": "v1.2.3",
+        "REVISION": "1" * 40,
+        "WHEEL": "c" * 64,
         "ACR_TENANT": "test-tenant",
         "GH_TOKEN": "test-gh-token",
         "GITHUB_ACTOR": "test-actor",
@@ -114,7 +123,7 @@ def run_case(tmp_path, mismatch):
     if mismatch != "tag":
         expected.append("GET manifest")
     actual = requests.read_text().splitlines() if requests.exists() else []
-    assert actual == ([] if mismatch == "digest" else expected), result.stderr
+    assert actual == ([] if mismatch in {"digest", "revision", "wheel"} else expected), result.stderr
     assert result.returncode == (1 if mismatch else 0), result.stderr
     if mismatch:
         assert not summary.exists()
@@ -130,27 +139,43 @@ import sys
 args = sys.argv[1:]
 repository = "hyperme-sh/controlplane-edge"
 source = "a" * 40
-if args == ["api", f"repos/{repository}/commits/v0.2.1", "--jq", ".sha"]:
+failure = os.environ["FAILURE"]
+if args[0] == "run":
+    if args[2] == "100":
+        print('job\tstep\tdate ' + json.dumps({"admitted_version": "v0.2.1", "revision": source,
+              "wheel_sha256": "b" * 64}, separators=(",", ":")))
+    else:
+        print("package\tstep\tdate test: digest: sha256:" + "c" * 64 + " size: 1")
+elif any("commits/refs/tags/v0.2.1" in arg for arg in args):
     print(source)
-elif args == ["api", f"repos/{repository}/actions/runs/100"]:
-    print(json.dumps({"path": ".github/workflows/publish-stable-runtime.yml" if os.environ["FAILURE"] != "workflow" else "other.yml",
-                      "event": "workflow_dispatch", "head_branch": "main", "conclusion": "success",
+elif "--method" in args:
+    if any("package.yml/runs" in arg for arg in args):
+        print("200")
+    else:
+        print(json.dumps([{"workflow_runs": [{"display_title": "Admit Edge v0.2.1", "event": "push",
+                                             "head_branch": "v0.2.1", "head_sha": source, "id": 100}]}]))
+elif args[-1].endswith("/jobs?per_page=100"):
+    admission = "/runs/100/" in args[-1]
+    step = {"name": "Advance moving TEST from qualified current main", "conclusion": "success"}
+    print(json.dumps({"jobs": [{"id": 101, "name": "Admit the exact Edge runtime wheel" if admission else "package",
+                               "conclusion": "success", "steps": [step]}]}))
+elif args[-1].endswith(("/runs/100", "/runs/200")):
+    admission = args[-1].endswith("/100")
+    workflow = "release-admission" if admission else "package"
+    print(json.dumps({"head_sha": "e" * 40 if failure == "revision" else source,
+                      "path": "other.yml" if failure == "workflow" else f".github/workflows/{workflow}.yml",
+                      "event": "push", "head_branch": "v0.2.1" if admission else "main", "conclusion": "success",
                       "head_repository": {"full_name": repository}, "repository": {"full_name": repository},
                       "run_attempt": 1}))
-elif args == ["api", "--paginate", f"repos/{repository}/actions/runs/100/attempts/1/jobs?per_page=100"]:
-    print(json.dumps({"jobs": [{"name": "publish", "conclusion": "success", "id": 101}]}))
 else:
-    assert args == ["run", "view", "100", "--repo", repository, "--attempt", "1", "--job", "101", "--log"], args
-    print("publish\tPromote\t2026-11-25T16:00:00Z " + json.dumps({"schema_version": 1, "version": "v0.2.1",
-          "revision": "b" * 40 if os.environ["FAILURE"] == "revision" else source,
-          "repository": f"ghcr.io/{repository}/runtime", "digest": "sha256:" + "c" * 64}, separators=(",", ":")))
+    raise AssertionError(args)
 '''
 
 
 class StableOCIInputContract(unittest.TestCase):
-    def test_exact_stable_job_can_supply_azure_runtime_metadata(self):
-        step = WORKFLOW.read_text().split("- name: Bind the stable release to its original image and source", 1)[1]
-        script = dedent(step.split("run: |\n", 1)[1].split("\n      - name:", 1)[0])
+    def test_tag_admission_and_qualification_supply_the_azure_image(self):
+        step = WORKFLOW.read_text().split("- name: Resolve admission and qualification for the tagged release", 1)[1]
+        script = dedent(step.split("run: |\n", 1)[1].split("\n  publish:", 1)[0])
         for failure in ("", "workflow", "revision"):
             with self.subTest(failure=failure), TemporaryDirectory() as directory:
                 root = Path(directory)
@@ -160,11 +185,23 @@ class StableOCIInputContract(unittest.TestCase):
                 output = root / "output"
                 env = {"PATH": f"{root}{os.pathsep}{os.environ['PATH']}", "RUNNER_TEMP": directory,
                        "GITHUB_REPOSITORY": "hyperme-sh/controlplane-edge", "GITHUB_OUTPUT": str(output),
-                       "VERSION_TAG": "v0.2.1", "STABLE_RUN": "100", "FAILURE": failure}
-                result = subprocess.run(["bash", "-c", script], env=env, capture_output=True, text=True, timeout=10)
+                       "VERSION_TAG": "v0.2.1", "FAILURE": failure}
+                result = subprocess.run(["bash", "-c", script], env=env, cwd=WORKFLOW.parents[2],
+                                        capture_output=True, text=True, timeout=10)
                 if failure:
                     self.assertNotEqual(result.returncode, 0, result.stderr)
                     self.assertFalse(output.exists())
                 else:
                     self.assertEqual(result.returncode, 0, result.stderr)
-                    self.assertEqual(output.read_text(), "digest=sha256:" + "c" * 64 + "\n")
+                    self.assertEqual(output.read_text().splitlines(), [
+                        "revision=" + "a" * 40, "digest=sha256:" + "c" * 64, "wheel=" + "b" * 64])
+
+
+class PublisherIsolation(unittest.TestCase):
+    def test_azure_identity_is_isolated_from_repository_code(self):
+        workflow = (Path(__file__).resolve().parents[1] / ".github/workflows/publish-azure-runtime.yml").read_text()
+        qualify, publish = workflow.split("  publish:\n")
+        assert "actions/checkout@" in qualify and "id-token: write" not in qualify
+        assert "needs: qualify" in publish and "id-token: write" in publish
+        assert "needs.qualify.outputs.digest" in publish
+        assert "actions/checkout@" not in publish and "bash scripts/" not in publish

@@ -29,27 +29,13 @@ def snapshot(wheel):
         ver = versions[0]
         if not re.fullmatch(r'(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)', ver) or prefix != f'controlplane_edge-{ver}.dist-info/':
             raise ValueError('Invalid package version')
-        contents = {n: archive.read(n) for n in sorted(runtime)}
-    root = contents.get('controlplane_edge/__init__.py')
-    if root is None:
-        raise ValueError('Missing controlplane-edge package exports')
-    contract = {'schema_version': 1,
-                'coverage': 'conservative complete packaged controlplane-edge runtime and resources',
-                'packaged_file_sha256': {n: hashlib.sha256(b).hexdigest() for n, b in contents.items()}}
-    encoded = (json.dumps(contract, sort_keys=True, indent=2)+'\n').encode()
-    evidence = {'schema_version': 1, 'distribution': 'controlplane-edge', 'version': ver,
-                'wheel_sha256': hashlib.sha256(raw).hexdigest(), 'wheel_size': len(raw),
-                'contract_sha256': hashlib.sha256(encoded).hexdigest(),
-                'qualification': 'artifact inspection; semantic/provider qualification is separate'}
-    return encoded, evidence
+        if 'controlplane_edge/__init__.py' not in runtime:
+            raise ValueError('Missing controlplane-edge package exports')
+    return {'version': ver, 'wheel_sha256': hashlib.sha256(raw).hexdigest()}
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('wheel', type=Path)
-    parser.add_argument('--output', type=Path, required=True)
     args = parser.parse_args()
-    contract, evidence = snapshot(args.wheel)
-    args.output.mkdir(parents=True, exist_ok=False)
-    (args.output/'contract.json').write_bytes(contract)
-    (args.output/'evidence.json').write_text(json.dumps(evidence, indent=2, sort_keys=True)+'\n')
+    print(json.dumps(snapshot(args.wheel), sort_keys=True))
