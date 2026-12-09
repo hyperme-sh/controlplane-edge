@@ -22,6 +22,8 @@ from controlplane_edge.operator_routes import signed_delivery
 from controlplane_edge.public_paths import is_public_path, is_contact_lane_path
 
 SITE_TOKEN_HEAD = "hm_site_"
+TEST_SYNTHETIC_MEMBER = "/auth/startup/identity/synthetic-member"
+TEST_CONTROLPLANE_ISSUER = "https://auth.test.hyperme.sh/realms/controlplane"
 
 
 def looks_like_site_machine_token(raw: str) -> bool:
@@ -124,6 +126,21 @@ class GatewayAuthMiddleware(BaseHTTPMiddleware):
         bearer: str | None = None
         if auth_header and auth_header.startswith("Bearer "):
             bearer = auth_header[7:].strip()
+
+        if (request.method == "GET" and path == TEST_SYNTHETIC_MEMBER
+                and self._settings.edge_proxy_enabled
+                and api_settings.keycloak_issuer == TEST_CONTROLPLANE_ISSUER
+                and not request.url.query
+                and request.scope.get("raw_path") == TEST_SYNTHETIC_MEMBER.encode()
+                and len(request.headers.getlist("authorization")) == 1
+                and bearer is not None and len(bearer) <= 16384
+                and re.fullmatch(r"[A-Za-z0-9_-]+[.][A-Za-z0-9_-]+[.][A-Za-z0-9_-]+", bearer)):
+            # Auth owns validation of this dedicated TEST broker and its membership.
+            request.state.jwt_claims = None
+            request.state.bearer_token = bearer
+            request.state.user_sub = None
+            request.state.tenant_id = None
+            return await call_next(request)
 
         if closure_route(path, request.method):
             claims = await closure_claims(bearer, path) if bearer else None

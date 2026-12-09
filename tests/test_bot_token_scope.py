@@ -90,3 +90,25 @@ def test_unverified_tenant_rotation_does_not_reset_bot_rate_limit(monkeypatch):
     assert statuses == [403, 403, 429]
     assert len(instance.state.forwarded) == 2
     assert instance.state.forwarded[0][1] != instance.state.forwarded[1][1]
+
+
+@pytest.mark.parametrize("method,path,issuer,enabled,authorization,expected", [
+    ("GET", "/auth/startup/identity/synthetic-member", "test", True, "Bearer a.b.c", 403),
+    ("GET", "/auth/startup/identity/synthetic-member", "production", True, "Bearer a.b.c", 401),
+    ("GET", "/auth/startup/identity/synthetic-member", "test", False, "Bearer a.b.c", 401),
+    ("POST", "/auth/startup/identity/synthetic-member", "test", True, "Bearer a.b.c", 401),
+    ("GET", "/auth/startup/identity/synthetic-member/", "test", True, "Bearer a.b.c", 401),
+    ("GET", "/auth/startup/identity/synthetic-member?tenant=other", "test", True, "Bearer a.b.c", 401),
+    ("GET", "/auth/startup/identity/synthetic-member", "test", True, "Bearer opaque", 401),
+])
+def test_delegates_only_exact_test_synthetic_member_to_auth(
+        monkeypatch, method, path, issuer, enabled, authorization, expected):
+    from controlplane_edge.middleware import policy
+
+    monkeypatch.setattr(policy.api_settings, "keycloak_issuer",
+                        policy.TEST_CONTROLPLANE_ISSUER if issuer == "test" else "https://auth.hyperme.sh/realms/controlplane")
+    instance = app(monkeypatch, enabled)
+    with TestClient(instance) as client:
+        response = client.request(method, path, headers={"Authorization": authorization, "X-Tenant-ID": TENANT})
+    assert response.status_code == expected
+    assert instance.state.forwarded == ([(authorization, None, None)] if expected == 403 else [])
