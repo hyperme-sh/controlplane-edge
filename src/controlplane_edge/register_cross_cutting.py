@@ -82,22 +82,13 @@ def register_gateway_cross_cutting(app: FastAPI) -> None:
     app.add_middleware(GatewayAuthMiddleware, settings=settings)
 
     origins = parse_cors_origins(settings.cors_origins)
-    if origins:
-        app.add_middleware(
-            CORSMiddleware,
-            allow_origins=origins,
-            allow_credentials=True,
-            allow_methods=["*"],
-            allow_headers=["*"],
-        )
-    else:
-        app.add_middleware(
-            CORSMiddleware,
-            allow_origins=["*"],
-            allow_credentials=True,
-            allow_methods=["*"],
-            allow_headers=["*"],
-        )
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=origins or ["*"],
+        allow_credentials=bool(origins) and "*" not in origins,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
 
     # Pairing has its own exact-origin CORS, bounded transport and owner authentication.
     from controlplane_edge.device_transfer import DeviceTransferMiddleware
