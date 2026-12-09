@@ -1,6 +1,6 @@
 # Controlplane edge
 
-`controlplane-edge` 0.2.3 is the HTTP edge for the Hypermesh control plane. It authenticates callers, binds each request to a tenant, and reverse-proxies existing service prefixes. It also publishes one aggregated OpenAPI document, a GraphQL API, and an optional ContractEcho gRPC service. Generated gRPC modules come from the pinned `controlplane-proto` package. Product prefix declarations live in `src/controlplane_edge/product_routes.json`.
+`controlplane-edge` 0.2.4 is the HTTP edge for the Hypermesh control plane. It authenticates callers, binds each request to a tenant, and reverse-proxies existing service prefixes. It also publishes one aggregated OpenAPI document, a GraphQL API, and an optional ContractEcho gRPC service. Generated gRPC modules come from the pinned `controlplane-proto` package. Product prefix declarations live in `src/controlplane_edge/product_routes.json`.
 
 ## Why
 
@@ -104,7 +104,7 @@ Pull requests run `.github/workflows/preparation.yml`. Pushes to `main` run `.gi
 
 ## Release and versioning
 
-Package `controlplane-edge` is **0.2.3** on release line **0.2** (`pyproject.toml`). Version 0.2 rejects any token that still carries `https://panopticon.dev/tenant_id`, including tokens that also carry the current claim. Reconfigure issuers and require fresh tokens before upgrading. Main validation keeps tested artifacts and does not create tags or GitHub releases. Stable publication uses a `vMAJOR.MINOR.PATCH` tag and is described in [docs/releasing.md](docs/releasing.md).
+Package `controlplane-edge` is **0.2.4** on release line **0.2** (`pyproject.toml`). Version 0.2 rejects any token that still carries `https://panopticon.dev/tenant_id`, including tokens that also carry the current claim. Reconfigure issuers and require fresh tokens before upgrading. Main validation keeps tested artifacts and does not create tags or GitHub releases. Stable publication uses a `vMAJOR.MINOR.PATCH` tag and is described in [docs/releasing.md](docs/releasing.md).
 
 ## License
 
@@ -283,3 +283,10 @@ TEST publication advances the moving channel from the qualified current image.
 Container builds and CI select images by version or channel tag. CI checks
 Dockerfiles, Compose files, and workflow image declarations for digest selectors.
 A resolved digest may be recorded as provenance.
+
+The exact public recovery paths for `hyperme.sh` and `s3r.ch` are
+`GET /api/v1/acl/networks/{network}/recovery` and
+`PUT /api/v1/acl/networks/{network}/genesis`. Edge obtains the founding
+public key from the configured ACL owner and verifies the signed genesis
+before forwarding it. A cancel on the authenticated records endpoint passes
+the caller's bearer to ACL for its live User authority check.

@@ -25,6 +25,7 @@ from controlplane_edge.edge_routes import (
 )
 from controlplane_edge.edge_settings import GatewayCrossCuttingSettings
 
+from controlplane_edge.network_genesis import PUBLIC as NETWORK_PUBLIC, enrollment_status
 from controlplane_edge.public_paths import is_sumsub_webhook_path, is_contact_lane_path
 
 logger = logging.getLogger(__name__)
@@ -433,7 +434,21 @@ class EdgeProxyMiddleware(BaseHTTPMiddleware):
 
         from controlplane_edge.nightly import COMMANDS
         delivery = getattr(request.state, "signed_payment_delivery", None)
-        if (request.method, request.url.path) in COMMANDS:
+        network = NETWORK_PUBLIC.get((request.method, request.url.path))
+        if network:
+            if request.scope.get("raw_path", request.url.path.encode()) != request.url.path.encode():
+                return Response(status_code=400)
+            headers = {}
+            body = b""
+            if request.method == "PUT":
+                try:
+                    body = await statement_body(request, limit=16384)
+                except StorageBodyError as exc:
+                    return Response(status_code=exc.status)
+                except TimeoutError:
+                    return Response(status_code=408)
+                headers = {"Content-Type": "application/json"}
+        elif (request.method, request.url.path) in COMMANDS:
             payload = bytearray()
             async with asyncio.timeout(12):
                 async for chunk in request.stream():
@@ -509,6 +524,13 @@ class EdgeProxyMiddleware(BaseHTTPMiddleware):
         if client is None:
             client = _proxy_client(timeout)
             own_client = True
+
+        if network and request.method == "PUT":
+            status = await enrollment_status(client, match.base_url, network, body)
+            if status != 200:
+                if own_client:
+                    await client.aclose()
+                return Response(status_code=status)
 
         # Streamed, so token-by-token chat completions reach the caller as they
         # are produced instead of being held until the upstream is done.

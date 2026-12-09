@@ -6,6 +6,7 @@ import re
 
 from controlplane_api.config import settings
 
+from controlplane_edge.network_genesis import PUBLIC as NETWORK_PUBLIC
 from controlplane_edge.edge_settings import versions_access_mode
 from controlplane_edge.public_hypermesh_agent import is_public_hypermesh_agent
 from controlplane_edge.public_hypermesh_browse import is_public_hypermesh_browse
@@ -71,6 +72,8 @@ def is_public_path(path: str, method: str = "GET", *, include_signed: bool = Tru
 
     if path in ("/",):
         return False
+    if (method, path) in NETWORK_PUBLIC:
+        return True
     if is_witness_policy_path(path, method) or is_sumsub_webhook_path(path, method) or is_contact_lane_path(path, method):
         return True
     from controlplane_edge.operator_routes import configured_route, signed_delivery
