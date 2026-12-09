@@ -33,11 +33,10 @@ def compact(value, size):
     return raw
 
 
-def public_key(value, *, founder=False):
+def public_key(value):
     x, y = value.split(".")
-    size, curve = (48, ec.SECP384R1()) if founder or len(x) == 64 else (32, ec.SECP256R1())
     return ec.EllipticCurvePublicNumbers(
-        int.from_bytes(compact(x, size), "big"), int.from_bytes(compact(y, size), "big"), curve
+        int.from_bytes(compact(x, 48), "big"), int.from_bytes(compact(y, 48), "big"), ec.SECP384R1()
     ).public_key()
 
 
@@ -64,7 +63,7 @@ def verify_genesis(body, network, founder):
         r, s = int.from_bytes(signature[:48], "big"), int.from_bytes(signature[48:], "big")
         if not 0 < r < ORDER or not 0 < s <= ORDER // 2:
             return False
-        public_key(founder, founder=True).verify(
+        public_key(founder).verify(
             utils.encode_dss_signature(r, s), bytes(signing), ec.ECDSA(hashes.SHA384()))
         return True
     except (AttributeError, KeyError, TypeError, ValueError, RecursionError, InvalidSignature):

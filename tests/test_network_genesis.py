@@ -43,20 +43,28 @@ def test_verification_precedes_enrollment(monkeypatch):
     app = FastAPI()
     register_gateway_cross_cutting(app)
     founder = ec.generate_private_key(ec.SECP384R1())
-    issuer, root = public(founder), public(ec.generate_private_key(ec.SECP256R1()))
+    issuer = public(founder)
     policy = dict(v=1, kind=BREAK_GLASS, parameter=issuer, fallback=FREEZE)
-    parts = ["sociacl-network-chain-v1", "network-genesis", "hyperme.sh", "ES384", root,
-             "1", BREAK_GLASS, issuer, FREEZE]
-    data = b"".join(len(part).to_bytes(4, "little") + part.encode() for part in parts)
-    r, s = utils.decode_dss_signature(founder.sign(data, ec.ECDSA(hashes.SHA384())))
-    sig = b64(r.to_bytes(48, "big") + min(s, ORDER - s).to_bytes(48, "big"))
-    row = dict(v=1, kind="network-genesis", principal="hyperme.sh", alg="ES384", rootKey=root, policy=policy, sig=sig)
+
+    def signed_row(root):
+        parts = ["sociacl-network-chain-v1", "network-genesis", "hyperme.sh", "ES384", root,
+                 "1", BREAK_GLASS, issuer, FREEZE]
+        data = b"".join(len(part).to_bytes(4, "little") + part.encode() for part in parts)
+        r, s = utils.decode_dss_signature(founder.sign(data, ec.ECDSA(hashes.SHA384())))
+        sig = b64(r.to_bytes(48, "big") + min(s, ORDER - s).to_bytes(48, "big"))
+        return dict(v=1, kind="network-genesis", principal="hyperme.sh", alg="ES384",
+                    rootKey=root, policy=policy, sig=sig)
+
+    row = signed_row(public(ec.generate_private_key(ec.SECP384R1())))
+    p256_root = signed_row(public(ec.generate_private_key(ec.SECP256R1())))
     anchor = respx.get(ACL + BASE + "/founder").mock(return_value=httpx.Response(200, json={
         "principal": "hyperme.sh", "founderKey": issuer}))
     store = respx.put(ACL + BASE + "/genesis").mock(return_value=httpx.Response(201))
     with TestClient(app) as client:
         assert client.put(BASE + "/genesis", json={"record": row}).status_code == 201
         assert client.put(BASE + "/genesis", json={"record": {**row, "sig": ""}}).status_code == 403
+        assert client.put(BASE + "/genesis", json={"record": p256_root}).status_code == 403
+        assert client.put(BASE + "/genesis", json={"record": {**row, "rootKey": "malformed"}}).status_code == 403
         for alg in ("ES256", "unknown"):
             assert client.put(BASE + "/genesis", json={"record": {**row, "alg": alg}}).status_code == 403
         unsigned_algorithm = dict(row)
@@ -66,5 +74,5 @@ def test_verification_precedes_enrollment(monkeypatch):
         anchor.mock(return_value=httpx.Response(200, json={"principal": "hyperme.sh", "founderKey": wrong_curve}))
         assert client.put(BASE + "/genesis", json={"record": row}).status_code == 403
         assert client.post(BASE + "/records", json={"record": {}}).status_code == 401
-    assert anchor.call_count == 6
+    assert anchor.call_count == 8
     assert store.call_count == 1
