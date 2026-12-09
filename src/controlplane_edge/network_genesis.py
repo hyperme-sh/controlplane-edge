@@ -12,7 +12,7 @@ PUBLIC = {
     (method, f"/api/v1/acl/networks/{network}/{action}"): network
     for network in NETWORKS for method, action in (("GET", "recovery"), ("PUT", "genesis"))
 }
-ORDER = 0xFFFFFFFF00000000FFFFFFFFFFFFFFFFBCE6FAADA7179E84F3B9CAC2FC632551
+ORDER = 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFC7634D81F4372DDF581A0DB248B0A77AECEC196ACCC52973
 BREAK_GLASS = "founding-organization-break-glass"
 FREEZE = "freeze-until-out-of-band-proof"
 
@@ -36,7 +36,7 @@ def compact(value, size):
 def public_key(value):
     x, y = value.split(".")
     return ec.EllipticCurvePublicNumbers(
-        int.from_bytes(compact(x, 32), "big"), int.from_bytes(compact(y, 32), "big"), ec.SECP256R1()
+        int.from_bytes(compact(x, 48), "big"), int.from_bytes(compact(y, 48), "big"), ec.SECP384R1()
     ).public_key()
 
 
@@ -44,9 +44,9 @@ def verify_genesis(body, network, founder):
     try:
         envelope = json.loads(body.decode("utf-8"), object_pairs_hook=unique)
         row = envelope["record"]
-        if (set(envelope) != {"record"} or set(row) != {"v", "kind", "principal", "rootKey", "policy", "sig"}
+        if (set(envelope) != {"record"} or set(row) != {"v", "kind", "principal", "alg", "rootKey", "policy", "sig"}
                 or isinstance(row["v"], bool) or row["v"] != 1 or row["kind"] != "network-genesis"
-                or row["principal"] != network):
+                or row["principal"] != network or row["alg"] != "ES384"):
             return False
         p = row["policy"]
         if (p != {"v": 1, "kind": BREAK_GLASS, "parameter": founder, "fallback": FREEZE}
@@ -54,16 +54,17 @@ def verify_genesis(body, network, founder):
             return False
         public_key(row["rootKey"])
         signing = bytearray()
-        for field in ("sociacl-network-chain-v1", row["kind"], network, row["rootKey"],
+        for field in ("sociacl-network-chain-v1", row["kind"], network, row["alg"], row["rootKey"],
                       "1", BREAK_GLASS, founder, FREEZE):
             part = field.encode("utf-8")
             signing.extend(len(part).to_bytes(4, "little"))
             signing.extend(part)
-        signature = compact(row["sig"], 64)
-        r, s = int.from_bytes(signature[:32], "big"), int.from_bytes(signature[32:], "big")
-        if not 0 < s <= ORDER // 2:
+        signature = compact(row["sig"], 96)
+        r, s = int.from_bytes(signature[:48], "big"), int.from_bytes(signature[48:], "big")
+        if not 0 < r < ORDER or not 0 < s <= ORDER // 2:
             return False
-        public_key(founder).verify(utils.encode_dss_signature(r, s), bytes(signing), ec.ECDSA(hashes.SHA256()))
+        public_key(founder).verify(
+            utils.encode_dss_signature(r, s), bytes(signing), ec.ECDSA(hashes.SHA384()))
         return True
     except (AttributeError, KeyError, TypeError, ValueError, RecursionError, InvalidSignature):
         return False
