@@ -43,7 +43,7 @@ jobs:
           revision=$(git rev-parse --verify "${RELEASE_REF}^{commit}")
           git merge-base --is-ancestor "$revision" "refs/remotes/origin/$DEFAULT_BRANCH"
           git checkout --detach "$revision"
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
         with:
           version: '0.11.26'
           python-version: '3.13'
