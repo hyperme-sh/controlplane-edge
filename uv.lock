@@ -580,7 +580,7 @@ requires-dist = [
     { name = "opentelemetry-sdk", specifier = ">=1.29.0" },
     { name = "pydantic-settings", specifier = ">=2.0.0" },
     { name = "spanopticon-models", git = "https://github.com/hyperme-sh/controlplane-models.git?rev=v0.2.0" },
-    { name = "strawberry-graphql", extras = ["fastapi"], specifier = ">=0.341.3" },
+    { name = "strawberry-graphql", extras = ["fastapi"], specifier = ">=0.345.1" },
     { name = "uvicorn", specifier = ">=0.34.0" },
 ]
 
@@ -2377,7 +2377,7 @@ wheels = [
 
 [[package]]
 name = "strawberry-graphql"
-version = "0.341.3"
+version = "0.345.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "cross-web" },
@@ -2386,9 +2386,9 @@ dependencies = [
     { name = "python-dateutil" },
     { name = "typing-extensions" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/cc/4f/2723427bb683ab5cc489a4a1a841e210d8ba2ad77bafe04d1e205ee2192f/strawberry_graphql-0.341.3.tar.gz", hash = "sha256:f5c472f0c716b2c6ce5a552fa11160e35bcae1c2160101de256f63b6f23b18be", size = 299335, upload-time = "2026-11-23T17:27:18.589Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/48/de/e28cf3c6fa234edcf4aa33ff8d8bf60e069412b05ed2164b1c7645143a8b/strawberry_graphql-0.345.1.tar.gz", hash = "sha256:48dd7ccfce5f53ecbc6bf08b29cdd1c501ce359b831c56904d2dda9419470c49", size = 308230, upload-time = "2026-12-06T13:58:05.769Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/41/e0/75572fdbbb21bfe549855c491b959ddc8360c4fdf18037db4632f9a8c1fc/strawberry_graphql-0.341.3-py3-none-any.whl", hash = "sha256:0ae2c8cf5e721ec6634bbf56d95cb3b4cb762b400295fa3205f5c1d22f781c1f", size = 396138, upload-time = "2026-11-23T17:27:16.598Z" },
+    { url = "https://files.pythonhosted.org/packages/32/42/254af44707ad3a221077e80da4bc1dc3a17204d97279520686d0bcdfb171/strawberry_graphql-0.345.1-py3-none-any.whl", hash = "sha256:5f6fcc28dc80ec74634b86b4b1a7f76c50793c9711fe37b0a33b4488a6947bb0", size = 406535, upload-time = "2026-12-06T13:58:03.836Z" },
 ]
 
 [package.optional-dependencies]
