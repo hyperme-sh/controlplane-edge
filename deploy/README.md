@@ -19,7 +19,7 @@ docker build --file deploy/Dockerfile.host-downloads \
 The build checks public/protected dispatch through the existing runtime's actual
 public-path resolver and imports its full application. Run `scripts/check-package.sh`
 for source, wheel and sdist HTTP-boundary tests. Publish the qualified image through the existing deployment lane. The TEST
-overlay follows the moving TEST tag and the build may record the resolved digest
+overlay follows `runtime:latest` and the build may record the resolved digest
 as provenance. Keep `GIT_SHA` as the original full-runtime revision;
 the separate owner labels identify this limited source update. Verify anonymous
 Linux and Darwin downloads and protected paths at the real public endpoint after

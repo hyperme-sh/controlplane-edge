@@ -44,7 +44,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           QUALIFIED_IMAGE_REF: edge:ci-${{ github.run_id }}-${{ github.run_attempt }}
-        run: bash scripts/publish-test-runtime.sh
+        run: bash scripts/publish-latest-runtime.sh
       - name: Remove job-owned local runtime image
         if: always()
         run: docker image rm "edge:ci-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" >/dev/null 2>&1 || true

@@ -2,7 +2,7 @@
 
 Edge remains Apache-2.0, version 0.2.0. Original and rebuilt wheels verify
 owner LICENSE and NOTICE bytes. Existing runtime behavior and moving GHCR
-`runtime:test` publication remain unchanged.
+`runtime:latest` publication remain unchanged.
 
 The existing image preserves indexed installed dependency license text and owner
 legal files. Missing text fails preparation. CI scans every image layer for

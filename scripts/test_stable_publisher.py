@@ -26,7 +26,7 @@ class EdgePublisher(unittest.TestCase):
         package = {"id": 23, "name": "package", "conclusion": "success", "steps": [
             {"name": "Advance moving TEST from qualified current main", "conclusion": "success"},
         ]}
-        line = f"package\tUNKNOWN STEP\t2026-11-29T10:00:00Z test: digest: {DIGEST} size: 856"
+        line = f"package\tUNKNOWN STEP\t2026-11-29T10:00:00Z latest: digest: {DIGEST} size: 856"
         for jobs, lines, allowed in [
             ([package], [line], True),
             ([package], [line, line], False),

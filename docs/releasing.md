@@ -2,8 +2,8 @@
 
 Releases for this service are container images, tagged with channel or version tags only. There is no Python package, wheel, or prepared-snapshot distribution.
 
-- TEST uses the `:test` channel tag.
-- Production uses a version tag, and the `:prod` channel tag as the moving alias. The publisher verifies the version tag against the qualified digest.
+- TEST pulls `runtime:latest` (and resolves it to the matching `vX.Y.Z` per infra rules).
+- Production uses an explicit `vX.Y.Z` tag. Manual stable publishers verify the version tag against the qualified digest from main qualification; there are no `:test` or `:prod` channel aliases.
 
 Public container publication and the remaining Apache repositories are tracked in [FyberLabs/infra#993](https://github.com/FyberLabs/infra/issues/993).
 

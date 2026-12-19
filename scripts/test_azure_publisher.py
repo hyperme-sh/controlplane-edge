@@ -145,7 +145,7 @@ if args[0] == "run":
         print('job\tstep\tdate ' + json.dumps({"admitted_version": "v0.2.1", "revision": source,
               "wheel_sha256": "b" * 64}, separators=(",", ":")))
     else:
-        print("package\tstep\tdate test: digest: sha256:" + "c" * 64 + " size: 1")
+        print("package\tstep\tdate latest: digest: sha256:" + "c" * 64 + " size: 1")
 elif any("commits/refs/tags/v0.2.1" in arg for arg in args):
     print(source)
 elif "--method" in args:
