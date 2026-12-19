@@ -18,7 +18,7 @@ returns 429; missing schema/storage returns 503. New routes do not exempt other
 SociACL identity or recovery endpoints from authentication.
 
 The database owner supplies additive migration `platform_0087_first_contact`.
-Services keep their moving TEST channel; there is no matching-build requirement.
+Services track their publisher `latest` tag; there is no matching-build requirement.
 The previous private-lane contract remains compatible. Deploying a service before
 the additive schema is available fails closed for the new route.
 

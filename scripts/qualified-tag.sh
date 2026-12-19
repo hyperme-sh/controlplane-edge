@@ -50,6 +50,6 @@ package_job=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$QUALIFIC
   ')
 [[ "$package_job" =~ ^[1-9][0-9]*$ ]]
 digest=$(gh run view "$QUALIFICATION_RUN" --repo "$GITHUB_REPOSITORY" --attempt "$qualification_attempt"             --job "$package_job" --log |
-  sed -nE 's/^[^[:cntrl:]]+\t[^[:cntrl:]]+\t[^[:space:]]+ test: digest: (sha256:[a-f0-9]{64}) size: [0-9]+\r?$/\1/p')
+  sed -nE 's/^[^[:cntrl:]]+\t[^[:cntrl:]]+\t[^[:space:]]+ (test|latest): digest: (sha256:[a-f0-9]{64}) size: [0-9]+\r?$/\2/p')
 [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
 printf '%s %s %s\n' "$tag_sha" "$digest" "$wheel"

@@ -132,13 +132,13 @@ runtime. The final image runs as a non-root user with no database or migration
 startup. CI checks gRPC and the system CA store with networking disabled and a
 read-only filesystem.
 
-Successful current-main pushes advance `ghcr.io/hyperme-sh/controlplane-edge/runtime:test`.
+Successful current-main pushes advance `ghcr.io/hyperme-sh/controlplane-edge/runtime:latest`.
 PR checks build and exercise a local image without publishing. Manual workflow
 runs also stop before TEST publication. Revision/wheel labels and context digests
 record provenance; they do not require pinning running services. Superseded builds
-cannot advance the channel. This is a TEST service channel, not a production
-release or deployment. Infra owns the separate moving-channel adoption and live
-acceptance; no TEST fixture reset or reseeding is involved.
+cannot advance `latest`. This is qualification and registry publication on main,
+not a production deployment. Infra owns TEST Compose pulls and live acceptance;
+no TEST fixture reset or reseeding is involved.
 
 ### Tenant object storage
 
@@ -252,7 +252,7 @@ Package and image qualification use fresh home, cache and project environments
 without inherited credentials. PR checks preserve the recorded dependency
 fixtures and authorization coverage; main checks public source dependencies.
 Build outputs stay within the job, with no Actions uploads. Existing GHCR
-`runtime:test` publication remains moving; integration/e2e remains nightly.
+`runtime:latest` publication remains moving; integration/e2e remains nightly.
 
 `CPEDGE_NIGHTLY_RUN_CONFIG` enables independent owner `edge` admission for
 Auth `/auth/me`, tenant switching, and the existing exact device-transfer routes.
