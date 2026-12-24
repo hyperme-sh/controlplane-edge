@@ -132,7 +132,7 @@ runtime. The final image runs as a non-root user with no database or migration
 startup. CI checks gRPC and the system CA store with networking disabled and a
 read-only filesystem.
 
-Successful current-main pushes advance `ghcr.io/hyperme-sh/controlplane-edge/runtime:latest`.
+Successful current-main pushes advance `ghcr.io/hyperme-sh/controlplane-edge:latest`.
 PR checks build and exercise a local image without publishing. Manual workflow
 runs also stop before TEST publication. Revision/wheel labels and context digests
 record provenance; they do not require pinning running services. Superseded builds

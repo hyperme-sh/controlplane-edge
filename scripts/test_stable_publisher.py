@@ -10,15 +10,13 @@ DIGEST = "sha256:" + "a" * 64
 
 
 class EdgePublisher(unittest.TestCase):
-    def test_registry_write_job_only_receives_verified_outputs(self):
-        workflow = (Path(__file__).resolve().parents[1] / ".github/workflows/publish-stable-runtime.yml").read_text()
-        qualify, publish = workflow.split("  publish:\n")
-        self.assertIn("actions/checkout@", qualify)
-        self.assertNotIn("packages: write", qualify)
+    def test_registry_write_job_only_receives_the_checked_image(self):
+        workflow = (Path(__file__).resolve().parents[1] / ".github/workflows/package.yml").read_text()
+        package, publish = workflow.split("  publish:\n")
+        self.assertNotIn("packages: write", package)
         self.assertIn("packages: write", publish)
-        self.assertNotIn("actions/checkout@", publish)
-        for output in ["digest", "revision", "wheel"]:
-            self.assertIn(f"needs.qualify.outputs.{output}", publish)
+        self.assertLess(package.index("check-container.sh"), package.index("docker image save"))
+        self.assertIn("needs.package.outputs.artifact", publish)
 
     def test_runtime_publication_log_provides_the_digest(self):
         resolver = (Path(__file__).parent / "qualified-tag.sh").read_text()

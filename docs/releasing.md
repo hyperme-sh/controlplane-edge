@@ -1,18 +1,16 @@
-# Releasing controlplane-edge
+# Publishing controlplane-edge
 
-Releases for this service are container images, tagged with channel or version tags only. There is no Python package, wheel, or prepared-snapshot distribution.
+A push to main builds and checks one Linux image. The build sends just that
+image to the Infra-managed local reusable publisher as a one-day Actions
+artifact. The publishing job checks the source revision without running the
+image or checking out the repository.
 
-- TEST pulls `runtime:latest` (and resolves it to the matching `vX.Y.Z` per infra rules).
-- Production uses an explicit `vX.Y.Z` tag. Manual stable publishers verify the version tag against the qualified digest from main qualification; there are no `:test` or `:prod` channel aliases.
+Configure `ACR_NAME` (bare registry name), `AZURE_CLIENT_ID` and
+`AZURE_TENANT_ID` in @back$edge-azure-release`. The publisher increments
+the highest stable Git patch, excluding prereleases, and publishes
+`ghcr.io/hyperme-sh/controlplane-edge` and `<registry>.azurecr.io/controlplane-edge`.
+It verifies the version digest in both registries before creating the Git
+tag and moving `latest` on current main. Rerun a failed publishing job
+within the same run. Existing conflicting versions fail closed.
 
-Public container publication and the remaining Apache repositories are tracked in [FyberLabs/infra#993](https://github.com/FyberLabs/infra/issues/993).
-
-Pull-request and `main` checks still build and test the source, including any clean-source or secret scan already in those jobs, and then discard temporary distribution files. They do not retain or publish package artifacts.
-
-The `0.2` runtime admission checks the tagged source and the complete built wheel. The stable and Azure publishers use the version tag to find that admission and the successful main qualification for the same revision. Both verify the image manifest and the admitted wheel digest before copying the image.
-
-## Azure registry configuration
-
-Set `ACR_NAME` in the `edge-azure-release` GitHub environment
-before publishing. Use the registry name alone, without `.azurecr.io` or an image
-path. Publication stops if the name is missing or malformed.
+No manual version dispatch is needed. Production promotion is separate.
