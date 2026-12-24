@@ -580,7 +580,7 @@ requires-dist = [
     { name = "opentelemetry-sdk", specifier = ">=1.29.0" },
     { name = "pydantic-settings", specifier = ">=2.16.4" },
     { name = "spanopticon-models", git = "https://github.com/hyperme-sh/controlplane-models.git?rev=v0.2.0" },
-    { name = "strawberry-graphql", extras = ["fastapi"], specifier = ">=0.345.1" },
+    { name = "strawberry-graphql", extras = ["fastapi"], specifier = ">=0.348.0" },
     { name = "uvicorn", specifier = ">=0.57.0" },
 ]
 
@@ -2377,7 +2377,7 @@ wheels = [
 
 [[package]]
 name = "strawberry-graphql"
-version = "0.345.1"
+version = "0.348.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "cross-web" },
@@ -2386,9 +2386,9 @@ dependencies = [
     { name = "python-dateutil" },
     { name = "typing-extensions" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/48/de/e28cf3c6fa234edcf4aa33ff8d8bf60e069412b05ed2164b1c7645143a8b/strawberry_graphql-0.345.1.tar.gz", hash = "sha256:48dd7ccfce5f53ecbc6bf08b29cdd1c501ce359b831c56904d2dda9419470c49", size = 308230, upload-time = "2026-12-06T13:58:05.769Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/71/d6/bd7c03420bb849ee1759d5e42f8a4b992cbd0e109bb71d660d0e14edb246/strawberry_graphql-0.348.0.tar.gz", hash = "sha256:4ad920d37f6b8e76cf98247e4c8858aa4decc5b333b8fab950d74ea272e1a7fe", size = 294101, upload-time = "2026-12-21T10:17:16.515Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/32/42/254af44707ad3a221077e80da4bc1dc3a17204d97279520686d0bcdfb171/strawberry_graphql-0.345.1-py3-none-any.whl", hash = "sha256:5f6fcc28dc80ec74634b86b4b1a7f76c50793c9711fe37b0a33b4488a6947bb0", size = 406535, upload-time = "2026-12-06T13:58:03.836Z" },
+    { url = "https://files.pythonhosted.org/packages/94/ab/4d9e3e76380833d748332364fcb5c8fe3ed8f1233c1f5f786e0aa40c82d6/strawberry_graphql-0.348.0-py3-none-any.whl", hash = "sha256:87b174b1eb737b0f90cc72ffce8a51920cec4c10bd648bacc7260e2dc195bb4a", size = 408798, upload-time = "2026-12-21T10:17:15.014Z" },
 ]
 
 [package.optional-dependencies]
