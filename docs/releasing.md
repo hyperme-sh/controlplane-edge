@@ -10,3 +10,9 @@ Public container publication and the remaining Apache repositories are tracked i
 Pull-request and `main` checks still build and test the source, including any clean-source or secret scan already in those jobs, and then discard temporary distribution files. They do not retain or publish package artifacts.
 
 The `0.2` runtime admission checks the tagged source and the complete built wheel. The stable and Azure publishers use the version tag to find that admission and the successful main qualification for the same revision. Both verify the image manifest and the admitted wheel digest before copying the image.
+
+## Azure registry configuration
+
+Set `ACR_NAME` in the `edge-azure-release` GitHub environment
+before publishing. Use the registry name alone, without `.azurecr.io` or an image
+path. Publication stops if the name is missing or malformed.
