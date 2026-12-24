@@ -2,14 +2,14 @@ name: Standalone package
 on:
   push:
     branches: [main]
-  workflow_dispatch:
 permissions:
   contents: read
 jobs:
   package:
+    outputs:
+      artifact: ${{ steps.runtime_export.outputs.artifact }}
     permissions:
       contents: read
-      packages: write
     concurrency:
       group: edge-moving-test-${{ github.repository }}
       cancel-in-progress: false
@@ -39,15 +39,38 @@ jobs:
           RELEASE_ARTIFACT_DIR="$RELEASE_ARTIFACT_DIR"
           QUALIFIED_IMAGE_REF="$QUALIFIED_IMAGE_REF" GITHUB_SHA="$GITHUB_SHA"
           bash scripts/check-container.sh
-      - name: Advance moving TEST from qualified current main
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+      - name: Export the tested runtime
+        id: runtime_export
+        run: |
+          set -euo pipefail
+          dir=$(mktemp -d "$RUNNER_TEMP/runtime.XXXXXX")
+          echo "dir=$dir" >> "$GITHUB_OUTPUT"
+          echo "artifact=runtime-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+          docker image save -o "$dir/runtime.tar" "edge:ci-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: ${{ steps.runtime_export.outputs.artifact }}
+          path: ${{ steps.runtime_export.outputs.dir }}/runtime.tar
+          if-no-files-found: error
+          retention-days: 1
+      - name: Remove the local archive
+        if: always() && steps.runtime_export.outputs.dir != ''
         env:
-          GH_TOKEN: ${{ github.token }}
-          QUALIFIED_IMAGE_REF: edge:ci-${{ github.run_id }}-${{ github.run_attempt }}
-        run: bash scripts/publish-latest-runtime.sh
+          ARCHIVE_DIR: ${{ steps.runtime_export.outputs.dir }}
+        run: rm -f -- "$ARCHIVE_DIR/runtime.tar"
       - name: Remove job-owned local runtime image
         if: always()
         run: docker image rm "edge:ci-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" >/dev/null 2>&1 || true
       - name: Remove job-local package output
         if: always()
         run: rm -rf -- "$RELEASE_ARTIFACT_DIR"
+  publish:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: package
+    permissions:
+      contents: write
+      packages: write
+      id-token: write
+    uses: ./.github/workflows/publish-azure-runtime.yml
+    with:
+      artifact: ${{ needs.package.outputs.artifact }}
