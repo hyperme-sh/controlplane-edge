@@ -17,7 +17,7 @@ import sys
 
 command = Path(sys.argv[0]).name
 args = sys.argv[1:]
-server = "acrfybercg47.azurecr.io"
+server = "fixtureacr.azurecr.io"
 endpoint = f"https://{server}"
 repository = "controlplane-edge"
 digest = os.environ["DIGEST"]
@@ -111,6 +111,7 @@ def run_case(tmp_path, mismatch):
         "VERSION_TAG": "v1.2.3",
         "REVISION": "1" * 40,
         "WHEEL": "c" * 64,
+        "ACR_NAME": "fixtureacr",
         "ACR_TENANT": "test-tenant",
         "GH_TOKEN": "test-gh-token",
         "GITHUB_ACTOR": "test-actor",
@@ -128,7 +129,7 @@ def run_case(tmp_path, mismatch):
     if mismatch:
         assert not summary.exists()
     else:
-        assert "Verified acrfybercg47.azurecr.io/controlplane-edge:v1.2.3" in summary.read_text()
+        assert "Verified fixtureacr.azurecr.io/controlplane-edge:v1.2.3" in summary.read_text()
 
 
 PUBLISH_RUN_MOCK = r'''
