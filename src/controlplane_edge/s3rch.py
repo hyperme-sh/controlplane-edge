@@ -95,6 +95,7 @@ class BrowserCors:
     """Use explicit non-cookie CORS on browser data routes, preserving portal policy elsewhere."""
     def __init__(self, app, origins, enabled):
         self.enabled = enabled
+        self.other_origins = set(origins) - ORIGINS
         self.browser = CORSMiddleware(app, allow_origins=sorted(ORIGINS.intersection(origins)),
             allow_methods=["GET", "HEAD", "POST", "PUT", "DELETE"],
             allow_headers=["Authorization", "Content-Type", "If-Match", "If-None-Match", "X-Media-Owner"],
@@ -107,6 +108,8 @@ class BrowserCors:
             request = Request(scope)
             origins = request.headers.getlist("origin")
             if origins and (scope["path"].startswith((ACL, STORAGE)) or scope["path"] == TURN):
+                if len(origins) == 1 and origins[0] in self.other_origins:
+                    return await self.default(scope, receive, send)
                 if len(origins) != 1 or "cookie" in request.headers:
                     return await Response(status_code=403)(scope, receive, send)
                 return await self.browser(scope, receive, send)

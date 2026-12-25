@@ -34,7 +34,7 @@ def browser(monkeypatch, trusted_edge_issuer):
     monkeypatch.setattr(settings, "keycloak_allowed_audiences", "s3rch-web")
     monkeypatch.setenv("S3RCH_SPANOPTICON_TENANT_ID", TENANT)
     monkeypatch.setenv("CPEDGE_STORAGE_SERVICE_URL", "https://storage.owner")
-    monkeypatch.setenv("CPEDGE_CORS_ORIGINS", ",".join(sorted(ORIGINS)))
+    monkeypatch.setenv("CPEDGE_CORS_ORIGINS", ",".join(sorted(ORIGINS | {"https://portal.example"})))
     app = FastAPI()
     register_gateway_cross_cutting(app)
     with TestClient(app) as client:
@@ -102,3 +102,13 @@ def test_browser_only_has_product_routes():
     assert browser_scope("POST", "/api/v1/acl/sociacl/credential-source/read") is None
     assert browser_scope("GET", STORAGE + "records/vault/private") is None
     assert browser_scope("POST", STORAGE + "tenant/configure") is None
+
+
+def test_explicit_portal_keeps_credentialed_cors_policy(browser):
+    headers = {"Origin": "https://portal.example", "Access-Control-Request-Method": "PUT",
+               "Access-Control-Request-Headers": "x-api-key,x-tenant-id"}
+    response = browser.options(PAYLOAD, headers=headers)
+    assert response.status_code == 200
+    assert response.headers["access-control-allow-credentials"] == "true"
+    headers["Origin"] = "https://s3r.ch"
+    assert browser.options(PAYLOAD, headers=headers).status_code == 400
