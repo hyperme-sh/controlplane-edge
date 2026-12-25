@@ -13,6 +13,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 
+from controlplane_edge.s3rch import CLIENT, browser_tenant
 from controlplane_edge.api_keys_client import validate_api_key_remote
 from controlplane_edge.auth_utils import resolve_bearer_claims
 from controlplane_edge.closure_auth import closure_claims, closure_route
@@ -224,6 +225,9 @@ class GatewayAuthMiddleware(BaseHTTPMiddleware):
 
         try:
             claimed = _tenant_from_claims(claims)
+            if claims and claims.get("azp") == CLIENT:
+                claimed = browser_tenant(request, claims, self._settings, api_settings.keycloak_issuer, claimed)
+                request.state.s3rch_browser = True
         except (ValueError, AttributeError, TypeError):
             return JSONResponse(
                 status_code=403, content={"detail": "Invalid or conflicting token tenant"}

@@ -15,6 +15,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response, StreamingResponse
 
+from controlplane_edge.s3rch import media_scope
 from controlplane_edge.aggregation_settings import OpenAPIAggregationSettings
 from controlplane_edge.group_wrap_scope import refusal as group_wrap_refusal
 from controlplane_edge.group_allocation_scope import refusal as group_allocation_refusal
@@ -134,7 +135,9 @@ async def storage_body(request: Request) -> bytes:
             raise StorageBodyError(400)
         maximum = 0
     if request.method == 'PUT':
-        if request.url.path.startswith('/api/v1/storage/objects/'):
+        if request.url.path.startswith('/api/v1/storage/media/payloads/'):
+            maximum = 65536 if '/wrap/' in request.url.path else 64 * 1024 * 1024
+        elif request.url.path.startswith('/api/v1/storage/objects/'):
             maximum = 64 * 1024 * 1024
         elif request.url.path.startswith('/api/v1/storage/records/'):
             maximum = 65536 if request.url.path.startswith('/api/v1/storage/records/experiments/') else 8 * 1024 * 1024
@@ -265,6 +268,10 @@ class EdgeProxyMiddleware(BaseHTTPMiddleware):
         if any(segment in (".", "..") for segment in request.url.path.split("/")):
             return Response(status_code=400)
         match = match_edge_route(request.url.path, self._settings)
+        browser = getattr(request.state, "s3rch_browser", False)
+        media = match and match.prefix in ("/api/v1/storage/media", "/api/v1/storage/allocations")
+        if media and not media_scope(request.method, request.url.path):
+            return Response(status_code=404)
         # ASGI already decoded the path once. Do not let a second upstream
         # decoding turn escaped delimiters into a different ACL route.
         if match and match.service_id == "acl" and "%" in request.url.path:
@@ -279,7 +286,7 @@ class EdgeProxyMiddleware(BaseHTTPMiddleware):
             claims = getattr(request.state, "jwt_claims", None) or {}
             scopes = claims.get("scope")
             tenant = getattr(request.state, "tenant_id", None)
-            if (tenant is None or claims.get("azp") != "controlplane-api-key"
+            if (tenant is None or (not browser and claims.get("azp") != "controlplane-api-key")
                     or not isinstance(scopes, str) or required not in scopes.split()):
                 return Response(status_code=403)
             tenant = str(tenant)
@@ -354,7 +361,7 @@ class EdgeProxyMiddleware(BaseHTTPMiddleware):
                 capacity.release_on_behalf_of(borrower)
                 raise
         if (match and match.service_id == 'storage' and
-                ((request.method == 'PUT' and request.url.path.startswith(('/api/v1/storage/objects/', '/api/v1/storage/records/')))
+                (media or (request.method == 'PUT' and request.url.path.startswith(('/api/v1/storage/objects/', '/api/v1/storage/records/')))
                  or request.url.path.startswith('/api/v1/storage/groups/wraps/'))):
             # Object and record uploads share bounded capacity; administrative
             # bodies remain limited to 8 KiB.
@@ -364,11 +371,13 @@ class EdgeProxyMiddleware(BaseHTTPMiddleware):
             elif request.url.path.startswith(vault_prefix):
                 family = "vault"
             required = experiment_storage_scope(request.method, request.url.path) if request.url.path.startswith("/api/v1/storage/records/experiments/") else f"storage:{family}:write"
-            if request.url.path.startswith('/api/v1/storage/groups/wraps/'):
+            if media:
+                required = media_scope(request.method, request.url.path)
+            elif request.url.path.startswith('/api/v1/storage/groups/wraps/'):
                 required='storage:groups:wraps:'+('read' if request.method=='GET' else 'write')
             claims = getattr(request.state, "jwt_claims", None) or {}
             scopes = claims.get("scope")
-            if (claims.get("azp") != "controlplane-api-key"
+            if ((not browser and claims.get("azp") != "controlplane-api-key")
                     or not isinstance(scopes, str)
                     or required not in scopes.split()):
                 return Response(status_code=403)

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+from uuid import UUID
 
 from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -31,6 +32,7 @@ class GatewayCrossCuttingSettings(BaseSettings):
         extra="ignore",
     )
 
+    s3rch_tenant: UUID | None = Field(default=None, validation_alias="S3RCH_SPANOPTICON_TENANT_ID")
     cors_origins: str = Field(
         default="",
         description="Comma-separated origins; empty = allow * for dev only",
