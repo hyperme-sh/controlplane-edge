@@ -190,9 +190,13 @@ def test_native_squad_agent_proof_is_exact_and_proxied(edge_app: FastAPI, action
         assert not is_public_path(path, method)
     for suffix in ("/", "/extra", "-other"):
         assert not is_public_path(path + suffix, "POST")
+    from controlplane_edge.rate_limiter import TenantUserRateLimiter
+    edge_app.state.gateway_rate_limiter = TenantUserRateLimiter(per_minute=1)
     route = respx.post("http://auth.edge.test" + path).mock(return_value=httpx.Response(403))
     with TestClient(edge_app) as client:
         response = client.post(path, json={"forum": "invalid"})
+        limited = client.post(path, json={}, headers={"X-Tenant-ID": str(uuid.uuid4())})
+        assert limited.status_code == 429
     assert route.call_count == 1 and response.status_code == 403
     assert "authorization" not in route.calls.last.request.headers
 
