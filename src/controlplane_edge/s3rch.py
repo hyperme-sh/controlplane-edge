@@ -1,0 +1,113 @@
+"""Narrow browser authority for the static s3r.ch client."""
+from __future__ import annotations
+
+import re
+import time
+
+from starlette.middleware.cors import CORSMiddleware
+from starlette.requests import Request
+from starlette.responses import Response
+
+from controlplane_edge.edge_settings import parse_cors_origins
+
+CLIENT = "s3rch-web"
+ORIGINS = {"https://s3r.ch", "https://www.s3r.ch", "https://test.s3r.ch"}
+KEY = re.compile(r"[A-Za-z0-9_-]{64}\.[A-Za-z0-9_-]{64}")
+STORAGE = "/api/v1/storage/"
+ACL = "/api/v1/acl/sociacl/"
+TURN = "/api/v1/turn/allocate"
+PAYLOAD = re.compile(STORAGE + r"media/payloads/media_p_[a-f0-9]{192}_[a-f0-9]{32}/(ciphertext|wrap)(/[a-f0-9]{64})?")
+POST_SCOPES = {
+    STORAGE + "media/observe": "storage:media:observe",
+    STORAGE + "media/retire": "storage:media:retire",
+    STORAGE + "allocations/issue": "storage:allocations:issue",
+    TURN: "turn:allocate",
+}
+
+
+def media_scope(method, path):
+    if method == "POST":
+        return POST_SCOPES.get(path)
+    match = PAYLOAD.fullmatch(path)
+    if match and method == "GET" and (match[2] or match[1] == "ciphertext"):
+        return "storage:media:payload:read"
+    if match and method == "PUT" and match[2]:
+        return "storage:media:payload:write"
+    return None
+
+
+def browser_scope(method, path):
+    if path.startswith(ACL):
+        if method != "POST":
+            return None
+        route = path[len(ACL):]
+        if route in ("contacts/read", "contacts/config", "contacts/write"):
+            return "acl:contacts:" + ("write" if route.endswith("/write") else "read")
+        match = re.fullmatch(r"(statements|delegations)/[A-Za-z0-9_-]{1,128}/(snapshot|append)", route)
+        if match:
+            return f"acl:{match[1]}:" + ("read" if match[2] == "snapshot" else "write")
+        if route == "vault":
+            return "acl:vault:read"
+        if re.fullmatch(r"media/[a-z0-9/-]+", route):
+            # ACL also checks operation-specific read, write and owner authority.
+            return "acl:media:read"
+        return None
+    match = re.fullmatch(STORAGE + r"(objects|records)/([A-Za-z0-9_-]+)(?:/[A-Za-z0-9_-]+)*", path)
+    if not match:
+        return media_scope(method, path)
+    family = match[1]
+    if family == "records":
+        if match[2] in ("vault", "experiments"):
+            return None
+        if match[2] == "media":
+            family = match[2]
+    action = {"GET": "read", "HEAD": "read", "PUT": "write"}.get(method)
+    return f"storage:{family}:{action}" if action else None
+
+
+def browser_tenant(request, claims, settings, issuer, claimed):
+    """Called only after bearer validation. No caller input chooses a tenant."""
+    tenant = settings.s3rch_tenant
+    scopes = claims.get("scope")
+    origins = request.headers.getlist("origin")
+    audience = claims.get("aud")
+    if isinstance(audience, str):
+        audience = [audience]
+    required = browser_scope(request.method, request.url.path)
+    if (not tenant or not tenant.int or not issuer or claims.get("iss") != issuer
+            or type(claims.get("exp")) is not int or claims["exp"] <= time.time()
+            or not isinstance(audience, list) or CLIENT not in audience
+            or claims.get("typ") != "Bearer" or "purpose" in claims
+            or not isinstance(claims.get("sub"), str) or not claims["sub"].strip()
+            or not all(isinstance(claims.get(k), str) and KEY.fullmatch(claims[k])
+                       for k in ("principal", "currentKey"))
+            or len(request.headers.getlist("authorization")) != 1
+            or request.headers.getlist("x-tenant-id") not in ([], [str(tenant)])
+            or claimed not in (None, tenant) or "cookie" in request.headers
+            or (origins and (len(origins) != 1 or origins[0] not in ORIGINS
+                             or origins[0] not in parse_cors_origins(settings.cors_origins)))
+            or not isinstance(scopes, str) or required not in scopes.split()):
+        raise ValueError("Browser binding refused")
+    return tenant
+
+
+class BrowserCors:
+    """Use explicit non-cookie CORS on browser data routes, preserving portal policy elsewhere."""
+    def __init__(self, app, origins, enabled):
+        self.enabled = enabled
+        self.browser = CORSMiddleware(app, allow_origins=sorted(ORIGINS.intersection(origins)),
+            allow_methods=["GET", "HEAD", "POST", "PUT", "DELETE"],
+            allow_headers=["Authorization", "Content-Type", "If-Match", "If-None-Match", "X-Media-Owner"],
+            expose_headers=["ETag"], allow_credentials=False)
+        self.default = CORSMiddleware(app, allow_origins=origins or ["*"],
+            allow_credentials=bool(origins) and "*" not in origins, allow_methods=["*"], allow_headers=["*"])
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http" and self.enabled:
+            request = Request(scope)
+            origins = request.headers.getlist("origin")
+            if origins and (scope["path"].startswith((ACL, STORAGE)) or scope["path"] == TURN):
+                if len(origins) != 1 or "cookie" in request.headers:
+                    return await Response(status_code=403)(scope, receive, send)
+                return await self.browser(scope, receive, send)
+        return await self.default(scope, receive, send)

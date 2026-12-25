@@ -6,7 +6,7 @@ import logging
 import os
 
 from fastapi import FastAPI
-from starlette.middleware.cors import CORSMiddleware
+from controlplane_edge.s3rch import BrowserCors
 
 from controlplane_edge.rate_limiter import TenantUserRateLimiter
 from controlplane_edge.edge_proxy import register_edge_proxy
@@ -83,11 +83,7 @@ def register_gateway_cross_cutting(app: FastAPI) -> None:
 
     origins = parse_cors_origins(settings.cors_origins)
     app.add_middleware(
-        CORSMiddleware,
-        allow_origins=origins or ["*"],
-        allow_credentials=bool(origins) and "*" not in origins,
-        allow_methods=["*"],
-        allow_headers=["*"],
+        BrowserCors, origins=origins, enabled=settings.s3rch_tenant is not None,
     )
 
     # Pairing has its own exact-origin CORS, bounded transport and owner authentication.
