@@ -72,6 +72,10 @@ def is_public_path(path: str, method: str = "GET", *, include_signed: bool = Tru
 
     if path in ("/",):
         return False
+    # Native Squad authentication precedes any bearer. Match before trailing
+    # slash normalization so only Auth's two explicit POSTs are reachable.
+    if method == "POST" and path in ("/auth/squad-agent/challenge", "/auth/squad-agent/exchange"):
+        return True
     if (method, path) in NETWORK_PUBLIC:
         return True
     if is_witness_policy_path(path, method) or is_sumsub_webhook_path(path, method) or is_contact_lane_path(path, method):

@@ -2,6 +2,8 @@
 
 `controlplane-edge` 0.2.5 is the HTTP edge for the Hypermesh control plane. It authenticates callers, binds each request to a tenant, and reverse-proxies existing service prefixes. It also publishes one aggregated OpenAPI document, a GraphQL API, and an optional ContractEcho gRPC service. Generated gRPC modules come from the pinned `controlplane-proto` package. Product prefix declarations live in `src/controlplane_edge/product_routes.json`.
 
+See [native Squad agent access](docs/features/squad-agent.md) for the two pre-session requests.
+
 ## Why
 
 Hypermesh clients need one front door for the control plane: account and tenancy APIs, marketplace and payment calls, host-agent traffic, and public catalog reads. Each of those services keeps its own process and its own OpenAPI document. This package is the gateway that checks credentials once, forwards the call to the service that owns the path, and presents the combined HTTP surface to browsers, host agents, and integrators.

@@ -181,6 +181,22 @@ def test_ai_inference_proxied_but_chat_leftover_is_not(edge_app: FastAPI) -> Non
     assert leftover.json()["source"] == "monolith"
 
 
+@pytest.mark.parametrize("action", ["challenge", "exchange"])
+@respx.mock
+def test_native_squad_agent_proof_is_exact_and_proxied(edge_app: FastAPI, action: str) -> None:
+    path = "/auth/squad-agent/" + action
+    assert is_public_path(path, "POST", include_signed=False)
+    for method in ("GET", "PUT", "DELETE", "PATCH", "HEAD"):
+        assert not is_public_path(path, method)
+    for suffix in ("/", "/extra", "-other"):
+        assert not is_public_path(path + suffix, "POST")
+    route = respx.post("http://auth.edge.test" + path).mock(return_value=httpx.Response(403))
+    with TestClient(edge_app) as client:
+        response = client.post(path, json={"forum": "invalid"})
+    assert route.call_count == 1 and response.status_code == 403
+    assert "authorization" not in route.calls.last.request.headers
+
+
 @respx.mock
 def test_auth_login_is_public_and_proxied(edge_app: FastAPI) -> None:
     respx.post("http://auth.edge.test/auth/login").mock(
