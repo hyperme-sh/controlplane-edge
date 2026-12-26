@@ -165,6 +165,9 @@ def match_edge_route(
     if locked_monolith_checkout_path(path):
         return None
     settings = settings or OpenAPIAggregationSettings()
+    from controlplane_edge.s3rch import EVENTS
+    if path in EVENTS:
+        return EdgeMatch(prefix=path, service_id="static_events", base_url=(settings.static_events_url or "").rstrip("/") or None)
     ranked = sorted(EDGE_ROUTES, key=lambda r: len(r.prefix), reverse=True)
     for route in ranked:
         if not path_matches_prefix(path, route.prefix):
