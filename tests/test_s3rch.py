@@ -12,7 +12,7 @@ from controlplane_api.config import settings
 from edge_jwt_fixture import ISSUER, signing_key
 
 from controlplane_edge.register_cross_cutting import register_gateway_cross_cutting
-from controlplane_edge.s3rch import ORIGINS, STORAGE, TURN, browser_scope, media_scope
+from controlplane_edge.s3rch import ATTEST, SANDBOX, ORIGINS, STORAGE, TURN, browser_scope, media_scope
 
 TENANT = str(uuid4())
 KEY = "a" * 64 + "." + "b" * 64
@@ -33,6 +33,8 @@ def browser(monkeypatch, trusted_edge_issuer):
     monkeypatch.setattr(settings, "keycloak_allowed_client_ids", "s3rch-web")
     monkeypatch.setattr(settings, "keycloak_allowed_audiences", "s3rch-web")
     monkeypatch.setenv("S3RCH_SPANOPTICON_TENANT_ID", TENANT)
+    monkeypatch.setenv("CPEDGE_ORACLES_SERVICE_URL", "https://oracles.owner")
+    monkeypatch.setenv("CPEDGE_PAYMENTS_SERVICE_URL", "https://payments.owner")
     monkeypatch.setenv("CPEDGE_STORAGE_SERVICE_URL", "https://storage.owner")
     monkeypatch.setenv("CPEDGE_CORS_ORIGINS", ",".join(sorted(ORIGINS | {"https://portal.example"})))
     app = FastAPI()
@@ -76,9 +78,10 @@ def test_no_cookie_or_tenant_override(browser, extra):
     assert browser.put(PAYLOAD, headers={**auth(), **extra}, content=b"x").status_code == 403
 
 
-def test_cors_preflight(browser):
+@pytest.mark.parametrize("path", [TURN, ATTEST, *SANDBOX])
+def test_cors_preflight(browser, path):
     for origin in [*ORIGINS, "https://unregistered.invalid"]:
-        response = browser.options(TURN, headers={"Origin": origin,
+        response = browser.options(path, headers={"Origin": origin,
             "Access-Control-Request-Method": "POST", "Access-Control-Request-Headers": "authorization,content-type"})
         assert response.status_code == (200 if origin in ORIGINS else 400)
         assert "access-control-allow-credentials" not in response.headers
@@ -112,3 +115,58 @@ def test_explicit_portal_keeps_credentialed_cors_policy(browser):
     assert response.headers["access-control-allow-credentials"] == "true"
     headers["Origin"] = "https://s3r.ch"
     assert browser.options(PAYLOAD, headers=headers).status_code == 400
+
+
+@respx.mock
+def test_oracle_attestation_uses_only_bound_tenant(browser):
+    route = respx.post("https://oracles.owner" + ATTEST).mock(return_value=httpx.Response(200))
+    headers = {**auth(scope="oracles:attest"), "Origin": "https://test.s3r.ch"}
+    assert browser.post(ATTEST, headers=headers, json={}).status_code == 200
+    assert route.calls[0].request.headers["x-tenant-id"] == TENANT
+    assert browser.post(ATTEST, headers=auth()).status_code == 403
+    assert browser.post(ATTEST, headers=headers | {"X-Tenant-ID": TENANT}).status_code == 403
+    json_headers = headers | {"Content-Type": "application/json"}
+    assert browser.post(ATTEST, headers=json_headers, content=b"x" * 16385).status_code == 413
+    assert browser.post(ATTEST, headers=json_headers, content=iter([b"x" * 8193] * 2)).status_code == 413
+    assert browser.post(ATTEST, headers=headers, content=b"text").status_code == 415
+    assert browser_scope("GET", ATTEST) is None
+    assert browser_scope("POST", ATTEST + "/") is None
+    assert route.call_count == 1
+
+
+@pytest.mark.parametrize("path,scope", SANDBOX.items())
+@respx.mock
+def test_paid_access_is_off_by_default(browser, path, scope):
+    headers = {**auth(scope=scope), "Origin": "https://test.s3r.ch"}
+    assert browser.post(path, headers=headers).status_code == 403
+    assert browser_scope("GET", path) is None
+    assert browser_scope("POST", "/api/v1/payments/v0/access") is None
+
+
+@pytest.mark.parametrize("path,scope", SANDBOX.items())
+def test_sandbox_requires_test_issuer_origin_and_explicit_scope(path, scope):
+    from types import SimpleNamespace
+    from uuid import UUID
+    from starlette.requests import Request
+    from controlplane_edge.s3rch import TEST_ISSUER, browser_tenant
+
+    config = SimpleNamespace(s3rch_tenant=UUID(TENANT), s3rch_sandbox=True,
+                             cors_origins="https://test.s3r.ch,https://s3r.ch")
+    claims = dict(iss=TEST_ISSUER, aud="s3rch-web", azp="s3rch-web", typ="Bearer",
+                  exp=int(time.time()) + 60, sub="member", principal=KEY, currentKey=KEY, scope=scope)
+
+    def bind(origin, **changes):
+        headers = [(b"authorization", b"Bearer fixture")]
+        if origin:
+            headers.append((b"origin", origin.encode()))
+        request = Request(dict(type="http", method="POST", path=path, headers=headers, query_string=b""))
+        return browser_tenant(request, claims | changes, config, changes.get("iss", TEST_ISSUER), None)
+
+    assert bind("https://test.s3r.ch") == UUID(TENANT)
+    for origin in (None, "https://s3r.ch"):
+        with pytest.raises(ValueError):
+            bind(origin)
+    with pytest.raises(ValueError):
+        bind("https://test.s3r.ch", iss=ISSUER)
+    with pytest.raises(ValueError):
+        bind("https://test.s3r.ch", scope="oracles:attest")
