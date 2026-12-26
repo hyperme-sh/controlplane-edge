@@ -12,7 +12,7 @@ from controlplane_api.config import settings
 from edge_jwt_fixture import ISSUER, signing_key
 
 from controlplane_edge.register_cross_cutting import register_gateway_cross_cutting
-from controlplane_edge.s3rch import ATTEST, SANDBOX, ORIGINS, STORAGE, TURN, browser_scope, media_scope
+from controlplane_edge.s3rch import ATTEST, EVENTS, SANDBOX, ORIGINS, STORAGE, TURN, browser_scope, media_scope
 
 TENANT = str(uuid4())
 KEY = "a" * 64 + "." + "b" * 64
@@ -160,7 +160,7 @@ def test_oracle_attestation_uses_only_bound_tenant(browser):
     assert route.call_count == 1
 
 
-@pytest.mark.parametrize("path,scope", SANDBOX.items())
+@pytest.mark.parametrize("path,scope", (SANDBOX | EVENTS).items())
 @respx.mock
 def test_paid_access_is_off_by_default(browser, path, scope):
     headers = {**auth(scope=scope), "Origin": "https://test.s3r.ch"}
@@ -169,14 +169,14 @@ def test_paid_access_is_off_by_default(browser, path, scope):
     assert browser_scope("POST", "/api/v1/payments/v0/access") is None
 
 
-@pytest.mark.parametrize("path,scope", SANDBOX.items())
+@pytest.mark.parametrize("path,scope", (SANDBOX | EVENTS).items())
 def test_sandbox_requires_test_issuer_origin_and_explicit_scope(path, scope):
     from types import SimpleNamespace
     from uuid import UUID
     from starlette.requests import Request
     from controlplane_edge.s3rch import TEST_ISSUER, browser_tenant
 
-    config = SimpleNamespace(s3rch_tenant=UUID(TENANT), s3rch_sandbox=True,
+    config = SimpleNamespace(s3rch_tenant=UUID(TENANT), s3rch_sandbox=True, s3rch_events=True,
                              cors_origins="https://test.s3r.ch,https://s3r.ch")
     claims = dict(iss=TEST_ISSUER, aud="s3rch-web", azp="s3rch-web", typ="Bearer",
                   exp=int(time.time()) + 60, sub="member", principal=KEY, currentKey=KEY, scope=scope)
@@ -215,3 +215,16 @@ def test_squad_owner_writes_require_browser_and_statement_scope(browser, operati
     assert browser.post(path, headers=headers, json={"rows": []}).status_code == 200
     assert len(route.calls) == 1
     assert route.calls[0].request.headers["x-tenant-id"] == TENANT
+
+
+def test_only_exact_browser_event_paths_reach_events():
+    from controlplane_edge.edge_routes import match_edge_route
+    from controlplane_edge.aggregation_settings import OpenAPIAggregationSettings
+    config = OpenAPIAggregationSettings(CPEDGE_STATIC_EVENTS_URL="https://events.owner/")
+    for path, scope in EVENTS.items():
+        assert browser_scope("POST", path) == scope
+        assert match_edge_route(path, config).base_url == "https://events.owner"
+        assert match_edge_route(path + "/extra", config) is None
+    receive = "/api/v1/events/room-webhooks/receive"
+    assert browser_scope("POST", receive) is None
+    assert match_edge_route(receive, config) is None
