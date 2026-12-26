@@ -134,6 +134,10 @@ def test_enrollment_only_forwards_to_auth(monkeypatch, origin, path):
         assert options.headers["access-control-allow-origin"] == origin
         assert client.post(path, headers=headers, json={}).status_code == 401
         assert route.calls.last.request.headers["authorization"] == "Bearer a.b.c"
+        json_headers = {**headers, "Content-Type": "application/json"}
+        for body in (b"x" * 16385, iter([b"x" * 16384, b"x"])):
+            assert client.post(path, headers=json_headers, content=body).status_code == 413
+        assert client.post(path, headers=headers, content=b"{}").status_code == 415
         for extra in ({"Origin": "https://test.s3r.ch"}, {"Cookie": "a=b"}, {"X-Tenant-ID": TENANT}):
             assert client.post(path, headers={**headers, **extra}, json={}).status_code == 403
         assert route.call_count == 1

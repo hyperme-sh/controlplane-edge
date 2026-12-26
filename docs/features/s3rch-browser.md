@@ -66,6 +66,8 @@ Before a browser has a SEA identity, Edge forwards only the two production
 enrollment POSTs under `/auth/sea/` (challenge and complete) to Auth.
 Auth validates the enrollment audience and proof. The two production sites
 use bearer-only CORS. Cookies and tenant selectors are refused.
+The two endpoints share two concurrent slots before authentication. Edge
+accepts at most 16 KiB of uncompressed JSON within 1.5 seconds per request.
 
 ## Browser attestation and TEST sandbox
 
