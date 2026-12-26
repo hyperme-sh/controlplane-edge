@@ -24,7 +24,7 @@ EVENTS = {
     f"/api/v1/events/{family}/{operation}": f"{family}:{operation}"
     for family, operations in (
         ("room-webhooks", ("subscribe", "list", "inbox", "remove")),
-        ("social", ("consent", "post", "revoke")),
+        ("social", ("account", "consent", "post", "revoke")),
     )
     for operation in operations
 }
