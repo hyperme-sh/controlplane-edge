@@ -59,3 +59,9 @@ matched across all three origins.
 These observations describe browser transport at the time of the check.
 They confer no authority over an identity, service or tool. A later provider
 or CORS failure should hide only the affected optional result.
+
+Signed Squad creation and owner rotation use POST on
+`/api/v1/acl/sociacl/statements/{scope}/create` and `/rotate`.
+Both require the browser credential and `acl:statements:write`. The normal
+70,000-byte JSON limit and tenant capacity apply. ACL verifies the grant,
+ownership records and chain. Neither operation is a delegation or API key route.

@@ -34,6 +34,7 @@ def browser(monkeypatch, trusted_edge_issuer):
     monkeypatch.setattr(settings, "keycloak_allowed_audiences", "s3rch-web")
     monkeypatch.setenv("S3RCH_SPANOPTICON_TENANT_ID", TENANT)
     monkeypatch.setenv("CPEDGE_STORAGE_SERVICE_URL", "https://storage.owner")
+    monkeypatch.setenv("CPEDGE_ACL_SERVICE_URL", "https://acl.owner")
     monkeypatch.setenv("CPEDGE_CORS_ORIGINS", ",".join(sorted(ORIGINS | {"https://portal.example"})))
     app = FastAPI()
     register_gateway_cross_cutting(app)
@@ -112,3 +113,22 @@ def test_explicit_portal_keeps_credentialed_cors_policy(browser):
     assert response.headers["access-control-allow-credentials"] == "true"
     headers["Origin"] = "https://s3r.ch"
     assert browser.options(PAYLOAD, headers=headers).status_code == 400
+
+
+@pytest.mark.parametrize("operation", ["create", "rotate"])
+@respx.mock
+def test_squad_owner_writes_require_browser_and_statement_scope(browser, operation):
+    from controlplane_edge.edge_proxy import statement_policy
+
+    path = "/api/v1/acl/sociacl/statements/squad_A-1/" + operation
+    assert statement_policy(path) is None
+    assert browser_scope("GET", path) is None
+    assert browser_scope("POST", path.replace("statements", "delegations")) is None
+    assert browser_scope("POST", path) == "acl:statements:write"
+    route = respx.post("https://acl.owner" + path).mock(return_value=httpx.Response(200, json={"ok": True}))
+    assert browser.post(path, headers=auth(scope="acl:statements:read"), json={}).status_code == 403
+    headers = auth(scope="acl:statements:write")
+    assert browser.post(path, headers=headers, json={"rows": ["a" * 70000]}).status_code == 413
+    assert browser.post(path, headers=headers, json={"rows": []}).status_code == 200
+    assert len(route.calls) == 1
+    assert route.calls[0].request.headers["x-tenant-id"] == TENANT
