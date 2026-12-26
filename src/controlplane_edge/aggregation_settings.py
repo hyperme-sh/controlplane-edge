@@ -95,6 +95,7 @@ class OpenAPIAggregationSettings(BaseSettings):
             "TURN_SERVICE_URL",
         ),
     )
+    static_events_url: str | None = Field(default=None, validation_alias="CPEDGE_STATIC_EVENTS_URL")
     oracles_service_url: str | None = Field(
         default=None,
         validation_alias=AliasChoices(
