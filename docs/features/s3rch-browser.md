@@ -60,6 +60,15 @@ These observations describe browser transport at the time of the check.
 They confer no authority over an identity, service or tool. A later provider
 or CORS failure should hide only the affected optional result.
 
+## Production SEA enrollment
+
+Before a browser has a SEA identity, Edge forwards only the two production
+enrollment POSTs under `/auth/sea/` (challenge and complete) to Auth.
+Auth validates the enrollment audience and proof. The two production sites
+use bearer-only CORS. Cookies and tenant selectors are refused.
+The two endpoints share two concurrent slots before authentication. Edge
+accepts at most 16 KiB of uncompressed JSON within 1.5 seconds per request.
+
 ## Browser attestation and TEST sandbox
 
 A signed-in s3r.ch browser can POST to `/api/v1/oracles/v0/attest` with

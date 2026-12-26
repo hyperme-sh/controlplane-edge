@@ -15,7 +15,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response, StreamingResponse
 
-from controlplane_edge.s3rch import ATTEST, SANDBOX, media_scope
+from controlplane_edge.s3rch import ATTEST, ENROLLMENT_PATHS, SANDBOX, media_scope
 from controlplane_edge.aggregation_settings import OpenAPIAggregationSettings
 from controlplane_edge.group_wrap_scope import refusal as group_wrap_refusal
 from controlplane_edge.group_allocation_scope import refusal as group_allocation_refusal
@@ -292,6 +292,9 @@ class EdgeProxyMiddleware(BaseHTTPMiddleware):
                     or not isinstance(scopes, str) or required not in scopes.split()):
                 return Response(status_code=403)
             return await self._bounded_json(request, call_next, tenant, body_limit)
+        if request.url.path in ENROLLMENT_PATHS:
+            # Auth has not verified the subject yet. Share one fixed capacity bucket.
+            return await self._bounded_json(request, call_next, "sea-enrollment", 16384)
         if browser and request.url.path in (ATTEST, *SANDBOX):
             return await self._bounded_json(request, call_next, request.state.tenant_id, 16384)
         if match and match.service_id == 'storage' and request.url.path.startswith('/api/v1/storage/groups/wraps'):
