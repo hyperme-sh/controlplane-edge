@@ -13,7 +13,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 
-from controlplane_edge.s3rch import CLIENT, browser_tenant
+from controlplane_edge.s3rch import CLIENT, ENROLLMENT_PATHS, PRODUCTION_ORIGINS, browser_tenant
 from controlplane_edge.api_keys_client import validate_api_key_remote
 from controlplane_edge.auth_utils import resolve_bearer_claims
 from controlplane_edge.closure_auth import closure_claims, closure_route
@@ -127,6 +127,24 @@ class GatewayAuthMiddleware(BaseHTTPMiddleware):
         bearer: str | None = None
         if auth_header and auth_header.startswith("Bearer "):
             bearer = auth_header[7:].strip()
+
+        if path in ENROLLMENT_PATHS:
+            # Auth verifies the dedicated enrollment audience before any SEA claims exist.
+            origins = request.headers.getlist("origin")
+            if (request.method != "POST" or not self._settings.edge_proxy_enabled
+                    or api_settings.keycloak_issuer != "https://auth.hyperme.sh/realms/controlplane"
+                    or request.url.query or request.scope.get("raw_path") != path.encode()
+                    or len(origins) != 1 or origins[0] not in PRODUCTION_ORIGINS
+                    or any(h in request.headers for h in ("cookie", "x-tenant-id", "x-api-key"))
+                    or len(request.headers.getlist("authorization")) != 1
+                    or not bearer or len(bearer) > 16384
+                    or not re.fullmatch(r"[A-Za-z0-9_-]+[.][A-Za-z0-9_-]+[.][A-Za-z0-9_-]+", bearer)):
+                return JSONResponse(status_code=403, content={"detail": "Invalid enrollment request"})
+            request.state.jwt_claims = None
+            request.state.bearer_token = bearer
+            request.state.user_sub = None
+            request.state.tenant_id = None
+            return await call_next(request)
 
         if (request.method == "GET" and path == TEST_SYNTHETIC_MEMBER
                 and self._settings.edge_proxy_enabled

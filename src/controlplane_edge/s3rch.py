@@ -10,6 +10,8 @@ from starlette.responses import Response
 
 from controlplane_edge.edge_settings import parse_cors_origins
 
+ENROLLMENT_PATHS = {"/auth/sea/challenge", "/auth/sea/complete"}
+PRODUCTION_ORIGINS = {"https://s3r.ch", "https://www.s3r.ch"}
 CLIENT = "s3rch-web"
 ORIGINS = {"https://s3r.ch", "https://www.s3r.ch", "https://test.s3r.ch"}
 KEY = re.compile(r"[A-Za-z0-9_-]{64}\.[A-Za-z0-9_-]{64}")
@@ -95,6 +97,9 @@ class BrowserCors:
     """Use explicit non-cookie CORS on browser data routes, preserving portal policy elsewhere."""
     def __init__(self, app, origins, enabled):
         self.enabled = enabled
+        self.enrollment = CORSMiddleware(app, allow_origins=sorted(PRODUCTION_ORIGINS),
+            allow_methods=["POST"], allow_headers=["Authorization", "Content-Type"],
+            allow_credentials=False)
         self.other_origins = set(origins) - ORIGINS
         self.browser = CORSMiddleware(app, allow_origins=sorted(ORIGINS.intersection(origins)),
             allow_methods=["GET", "HEAD", "POST", "PUT", "DELETE"],
@@ -104,6 +109,8 @@ class BrowserCors:
             allow_credentials=bool(origins) and "*" not in origins, allow_methods=["*"], allow_headers=["*"])
 
     async def __call__(self, scope, receive, send):
+        if scope["type"] == "http" and scope["path"] in ENROLLMENT_PATHS:
+            return await self.enrollment(scope, receive, send)
         if scope["type"] == "http" and self.enabled:
             request = Request(scope)
             origins = request.headers.getlist("origin")

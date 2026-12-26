@@ -112,3 +112,24 @@ def test_explicit_portal_keeps_credentialed_cors_policy(browser):
     assert response.headers["access-control-allow-credentials"] == "true"
     headers["Origin"] = "https://s3r.ch"
     assert browser.options(PAYLOAD, headers=headers).status_code == 400
+
+
+@pytest.mark.parametrize("origin", ["https://s3r.ch", "https://www.s3r.ch"])
+@pytest.mark.parametrize("path", ["/auth/sea/challenge", "/auth/sea/complete"])
+@respx.mock
+def test_enrollment_only_forwards_to_auth(monkeypatch, origin, path):
+    monkeypatch.setattr(settings, "keycloak_issuer", "https://auth.hyperme.sh/realms/controlplane")
+    monkeypatch.setenv("CPEDGE_AUTH_SERVICE_URL", "https://auth.owner")
+    app = FastAPI()
+    register_gateway_cross_cutting(app)
+    route = respx.post("https://auth.owner" + path).mock(return_value=httpx.Response(401))
+    with TestClient(app) as client:
+        headers = {"Origin": origin, "Authorization": "Bearer a.b.c"}
+        options = client.options(path, headers={"Origin": origin, "Access-Control-Request-Method": "POST",
+                                                "Access-Control-Request-Headers": "authorization,content-type"})
+        assert options.headers["access-control-allow-origin"] == origin
+        assert client.post(path, headers=headers, json={}).status_code == 401
+        assert route.calls.last.request.headers["authorization"] == "Bearer a.b.c"
+        for extra in ({"Origin": "https://test.s3r.ch"}, {"Cookie": "a=b"}, {"X-Tenant-ID": TENANT}):
+            assert client.post(path, headers={**headers, **extra}, json={}).status_code == 403
+        assert route.call_count == 1
