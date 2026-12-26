@@ -77,3 +77,9 @@ limits (two per tenant, eight total), a 16 KiB body cap and a 1.5 second
 read deadline. No other payment route gains browser authority. Do not use live settlement,
 wallets or real funds. Service authorization and upstream verification still
 apply independently. Neither path grants access by itself.
+
+Signed Squad creation and owner rotation use POST on
+`/api/v1/acl/sociacl/statements/{scope}/create` and `/rotate`.
+Both require the browser credential and `acl:statements:write`. The normal
+70,000-byte JSON limit and tenant capacity apply. ACL verifies the grant,
+ownership records and chain. Neither operation is a delegation or API key route.

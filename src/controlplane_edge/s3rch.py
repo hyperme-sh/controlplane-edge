@@ -53,6 +53,8 @@ def browser_scope(method, path):
         route = path[len(ACL):]
         if route in ("contacts/read", "contacts/config", "contacts/write"):
             return "acl:contacts:" + ("write" if route.endswith("/write") else "read")
+        if re.fullmatch(r"statements/[A-Za-z0-9_-]{1,128}/(create|rotate)", route):
+            return "acl:statements:write"
         match = re.fullmatch(r"(statements|delegations)/[A-Za-z0-9_-]{1,128}/(snapshot|append)", route)
         if match:
             return f"acl:{match[1]}:" + ("read" if match[2] == "snapshot" else "write")

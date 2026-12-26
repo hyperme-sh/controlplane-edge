@@ -180,7 +180,7 @@ _FLOOR_POLICIES = {
 _SQUAD_TEST_OPERATIONS = frozenset(("test-signup", "test-squad-controller", "test-squad-retirement"))
 
 
-def statement_policy(path: str) -> tuple[str, int] | None:
+def statement_policy(path: str, *, browser: bool = False) -> tuple[str, int] | None:
     if path in {_CONTACTS_PREFIX + "/config", _CONTACTS_PREFIX + "/read"}:
         return "acl:contacts:read", _STATEMENT_BODY_LIMIT
     if path == _CONTACTS_PREFIX + "/write":
@@ -189,6 +189,8 @@ def statement_policy(path: str) -> tuple[str, int] | None:
     if match is None:
         return None
     collection, scope, operation = match.groups()
+    if browser and collection == "statements" and operation in ("create", "rotate"):
+        return "acl:statements:write", _STATEMENT_BODY_LIMIT
     if operation in ("snapshot", "append"):
         access = "read" if operation == "snapshot" else "write"
         return f"acl:{collection}:{access}", _STATEMENT_BODY_LIMIT
@@ -277,7 +279,7 @@ class EdgeProxyMiddleware(BaseHTTPMiddleware):
         if match and match.service_id == "acl" and "%" in request.url.path:
             return Response(status_code=400)
         if match and match.service_id == "acl" and request.url.path.startswith(_GRAPH_PREFIXES):
-            policy = statement_policy(request.url.path)
+            policy = statement_policy(request.url.path, browser=browser)
             if policy is None:
                 return Response(status_code=404)
             required, body_limit = policy
