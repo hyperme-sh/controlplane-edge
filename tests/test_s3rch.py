@@ -125,6 +125,10 @@ def test_oracle_attestation_uses_only_bound_tenant(browser):
     assert route.calls[0].request.headers["x-tenant-id"] == TENANT
     assert browser.post(ATTEST, headers=auth()).status_code == 403
     assert browser.post(ATTEST, headers=headers | {"X-Tenant-ID": TENANT}).status_code == 403
+    json_headers = headers | {"Content-Type": "application/json"}
+    assert browser.post(ATTEST, headers=json_headers, content=b"x" * 16385).status_code == 413
+    assert browser.post(ATTEST, headers=json_headers, content=iter([b"x" * 8193] * 2)).status_code == 413
+    assert browser.post(ATTEST, headers=headers, content=b"text").status_code == 415
     assert browser_scope("GET", ATTEST) is None
     assert browser_scope("POST", ATTEST + "/") is None
     assert route.call_count == 1

@@ -72,6 +72,8 @@ service with seeded fixtures. The edge requires the TEST controlplane issuer
 and exactly `https://test.s3r.ch` as the origin. The POST paths
 `/api/v1/payments/v0/intent` and `/api/v1/payments/v0/receipt` require
 `payments:sandbox:intent` and `payments:sandbox:receipt` respectively.
-No other payment route gains browser authority. Do not use live settlement,
+Browser requests to these three endpoints share the JSON upload capacity
+limits (two per tenant, eight total), a 16 KiB body cap and a 1.5 second
+read deadline. No other payment route gains browser authority. Do not use live settlement,
 wallets or real funds. Service authorization and upstream verification still
 apply independently. Neither path grants access by itself.
