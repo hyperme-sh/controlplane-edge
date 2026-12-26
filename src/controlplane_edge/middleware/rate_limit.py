@@ -15,6 +15,7 @@ from controlplane_edge.public_paths import (
     is_issuer_session_end_path,
     is_machine_identity_path,
     is_public_path,
+    is_squad_proof,
     is_sumsub_webhook_path,
     is_versions_path,
     is_witness_policy_path,
@@ -45,6 +46,7 @@ class GatewayRateLimitMiddleware(BaseHTTPMiddleware):
             and not is_versions_path(path, request.method)
             and not is_machine_identity_path(path, request.method)
             and not is_issuer_session_end_path(path, request.method)
+            and not is_squad_proof(path, request.method)
             and not signed_webhook
             and not is_witness_policy_path(path, request.method)
             and (request.method, path) not in NETWORK_PUBLIC
@@ -60,6 +62,7 @@ class GatewayRateLimitMiddleware(BaseHTTPMiddleware):
             bot_agent_route(path, request.method)
             or is_machine_identity_path(path, request.method)
             or is_issuer_session_end_path(path, request.method)
+            or is_squad_proof(path, request.method)
             or signed_webhook
             or is_witness_policy_path(path, request.method)
             or (request.method, path) in NETWORK_PUBLIC

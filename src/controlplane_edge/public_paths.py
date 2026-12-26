@@ -67,11 +67,19 @@ def is_sumsub_webhook_path(path: str, method: str) -> bool:
     }
 
 
+def is_squad_proof(path: str, method: str) -> bool:
+    return method == "POST" and path in ("/auth/squad-agent/challenge", "/auth/squad-agent/exchange")
+
+
 def is_public_path(path: str, method: str = "GET", *, include_signed: bool = True) -> bool:
     """Docs, health, OpenAPI aggregation, static assets; GraphQL GET (playground) optional."""
 
     if path in ("/",):
         return False
+    # Native Squad authentication precedes any bearer. Match before trailing
+    # slash normalization so only Auth's two explicit POSTs are reachable.
+    if is_squad_proof(path, method):
+        return True
     if (method, path) in NETWORK_PUBLIC:
         return True
     if is_witness_policy_path(path, method) or is_sumsub_webhook_path(path, method) or is_contact_lane_path(path, method):
