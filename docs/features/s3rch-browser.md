@@ -20,3 +20,42 @@ ACL and Storage still enforce current resource authority.
 
 See the [browser contract](https://github.com/hyperme-sh/spanopticon/issues/242)
 and [delivery order](https://github.com/hyperme-sh/docs/blob/main/architecture/delivery-shapes.md).
+
+## Public feeds
+
+Edge exposes no public feed proxy. The [static client](https://github.com/FyberLabs/s3r.ch/blob/master/lib/feed-gateway.ts)
+accepts optional HTTPS endpoints on a different origin, without embedded
+credentials, a query or a fragment. Leave them unset unless the operator
+provides the corresponding public service. Never send the signed browser
+token or cookies to a feed provider.
+
+| Operation | Source and fallback |
+| --- | --- |
+| Ingest, formerly `/api/ingest` | Direct public Bluesky reads or a selected pull relay where supported. `NEXT_PUBLIC_INGEST_URL` is optional for other submissions. Without a source, show submission failure. The Gun peer snapshot supplies published entries only. |
+| Media, formerly `/api/feed/media` | Open the original attachment or stream. Set `NEXT_PUBLIC_FEED_MEDIA_URL` only for optional inline previews and playback. |
+| Conversation, formerly `/api/feed/conversation` | Keep the published feed item visible. Full threads require `NEXT_PUBLIC_CONVERSATION_URL`. A missing or failed endpoint leaves the conversation unavailable. |
+| Live directory, formerly `/api/live` | Use `NEXT_PUBLIC_LIVE_URL` if available. Otherwise report the source unavailable and let old entries expire. A feed snapshot cannot establish that a stream is live. |
+
+The peer publishes `/feed-cache/snapshot.json` separately. No feed operation
+requires Edge to retrieve caller-supplied URLs. Keep these optional features
+unavailable when their providers fail. A future public proxy would need
+specific upstreams, address checks, redirect refusal, bounded reads,
+content validation and origin restrictions before activation.
+
+### Browser lookup decision
+
+On 2026-12-25, [headless Chrome in CI](https://github.com/hyperme-sh/spanopticon/actions/runs/51859703415)
+made the initial public requests from isolated documents at each of
+`https://s3r.ch`, `https://www.s3r.ch` and `https://test.s3r.ch`. Results
+matched across all three origins.
+
+| Lookup | Response | Decision |
+| --- | --- | --- |
+| Ethereum ENS and Polygon UNS | Both reverse lookups returned readable RPC results for the zero address. | Keep direct RPC and client-side forward verification. |
+| Lens | Readable owned-account response. | Keep direct GraphQL. |
+| Farcaster and RSS3 | DNS lookup failed for `hub.pinata.cloud` and `gi.rss3.io`. CORS could not be evaluated. | Omit missing indicators. A gateway cannot repair provider DNS. |
+| MCP registry | The official registry returned the requested public server entry. | Read the catalog directly. Do not connect to listed servers during discovery. |
+
+These observations describe browser transport at the time of the check.
+They confer no authority over an identity, service or tool. A later provider
+or CORS failure should hide only the affected optional result.
