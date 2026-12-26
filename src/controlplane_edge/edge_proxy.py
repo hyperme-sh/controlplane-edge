@@ -15,7 +15,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response, StreamingResponse
 
-from controlplane_edge.s3rch import media_scope
+from controlplane_edge.s3rch import ATTEST, SANDBOX, media_scope
 from controlplane_edge.aggregation_settings import OpenAPIAggregationSettings
 from controlplane_edge.group_wrap_scope import refusal as group_wrap_refusal
 from controlplane_edge.group_allocation_scope import refusal as group_allocation_refusal
@@ -180,7 +180,7 @@ _FLOOR_POLICIES = {
 _SQUAD_TEST_OPERATIONS = frozenset(("test-signup", "test-squad-controller", "test-squad-retirement"))
 
 
-def statement_policy(path: str) -> tuple[str, int] | None:
+def statement_policy(path: str, *, browser: bool = False) -> tuple[str, int] | None:
     if path in {_CONTACTS_PREFIX + "/config", _CONTACTS_PREFIX + "/read"}:
         return "acl:contacts:read", _STATEMENT_BODY_LIMIT
     if path == _CONTACTS_PREFIX + "/write":
@@ -189,6 +189,8 @@ def statement_policy(path: str) -> tuple[str, int] | None:
     if match is None:
         return None
     collection, scope, operation = match.groups()
+    if browser and collection == "statements" and operation in ("create", "rotate"):
+        return "acl:statements:write", _STATEMENT_BODY_LIMIT
     if operation in ("snapshot", "append"):
         access = "read" if operation == "snapshot" else "write"
         return f"acl:{collection}:{access}", _STATEMENT_BODY_LIMIT
@@ -277,7 +279,7 @@ class EdgeProxyMiddleware(BaseHTTPMiddleware):
         if match and match.service_id == "acl" and "%" in request.url.path:
             return Response(status_code=400)
         if match and match.service_id == "acl" and request.url.path.startswith(_GRAPH_PREFIXES):
-            policy = statement_policy(request.url.path)
+            policy = statement_policy(request.url.path, browser=browser)
             if policy is None:
                 return Response(status_code=404)
             required, body_limit = policy
@@ -289,31 +291,9 @@ class EdgeProxyMiddleware(BaseHTTPMiddleware):
             if (tenant is None or (not browser and claims.get("azp") != "controlplane-api-key")
                     or not isinstance(scopes, str) or required not in scopes.split()):
                 return Response(status_code=403)
-            tenant = str(tenant)
-            capacity = self._statement_tenant_capacity.setdefault(tenant, anyio.CapacityLimiter(2))
-            borrower = object()
-            try:
-                capacity.acquire_on_behalf_of_nowait(borrower)
-            except anyio.WouldBlock:
-                return Response(status_code=429, headers={"Retry-After": "1"})
-
-            def release_tenant():
-                capacity.release_on_behalf_of(borrower)
-                if not capacity.borrowed_tokens:
-                    self._statement_tenant_capacity.pop(tenant, None)
-
-            try:
-                self._statement_capacity.acquire_on_behalf_of_nowait(borrower)
-            except anyio.WouldBlock:
-                release_tenant()
-                return Response(status_code=429, headers={"Retry-After": "1"})
-            try:
-                response = await self._dispatch(request, call_next, statement_limit=body_limit)
-                return StorageCapacityResponse(response, self._statement_capacity, borrower, release_tenant)
-            except BaseException:
-                self._statement_capacity.release_on_behalf_of(borrower)
-                release_tenant()
-                raise
+            return await self._bounded_json(request, call_next, tenant, body_limit)
+        if browser and request.url.path in (ATTEST, *SANDBOX):
+            return await self._bounded_json(request, call_next, request.state.tenant_id, 16384)
         if match and match.service_id == 'storage' and request.url.path.startswith('/api/v1/storage/groups/wraps'):
             status=group_wrap_refusal(request.method,request.url.path,getattr(request.state,'jwt_claims',None))
             if status is not None:
@@ -409,6 +389,33 @@ class EdgeProxyMiddleware(BaseHTTPMiddleware):
                     return Response(status_code=408)
                 raise
         return await self._dispatch(request, call_next)
+
+    async def _bounded_json(self, request, call_next, tenant, body_limit):
+        tenant = str(tenant)
+        capacity = self._statement_tenant_capacity.setdefault(tenant, anyio.CapacityLimiter(2))
+        borrower = object()
+        try:
+            capacity.acquire_on_behalf_of_nowait(borrower)
+        except anyio.WouldBlock:
+            return Response(status_code=429, headers={"Retry-After": "1"})
+
+        def release_tenant():
+            capacity.release_on_behalf_of(borrower)
+            if not capacity.borrowed_tokens:
+                self._statement_tenant_capacity.pop(tenant, None)
+
+        try:
+            self._statement_capacity.acquire_on_behalf_of_nowait(borrower)
+        except anyio.WouldBlock:
+            release_tenant()
+            return Response(status_code=429, headers={"Retry-After": "1"})
+        try:
+            response = await self._dispatch(request, call_next, statement_limit=body_limit)
+            return StorageCapacityResponse(response, self._statement_capacity, borrower, release_tenant)
+        except BaseException:
+            self._statement_capacity.release_on_behalf_of(borrower)
+            release_tenant()
+            raise
 
     async def _dispatch(self, request: Request, call_next, *, statement_limit: int | None = None) -> Response:
         if locked_monolith_checkout_path(request.url.path):

@@ -19,6 +19,12 @@ STORAGE = "/api/v1/storage/"
 ACL = "/api/v1/acl/sociacl/"
 TURN = "/api/v1/turn/allocate"
 PAYLOAD = re.compile(STORAGE + r"media/payloads/media_p_[a-f0-9]{192}_[a-f0-9]{32}/(ciphertext|wrap)(/[a-f0-9]{64})?")
+ATTEST = "/api/v1/oracles/v0/attest"
+SANDBOX = {
+    "/api/v1/payments/v0/intent": "payments:sandbox:intent",
+    "/api/v1/payments/v0/receipt": "payments:sandbox:receipt",
+}
+TEST_ISSUER = "https://auth.test.hyperme.sh/realms/controlplane"
 POST_SCOPES = {
     STORAGE + "media/observe": "storage:media:observe",
     STORAGE + "media/retire": "storage:media:retire",
@@ -39,12 +45,18 @@ def media_scope(method, path):
 
 
 def browser_scope(method, path):
+    if method == "POST" and path == ATTEST:
+        return "oracles:attest"
+    if method == "POST" and path in SANDBOX:
+        return SANDBOX[path]
     if path.startswith(ACL):
         if method != "POST":
             return None
         route = path[len(ACL):]
         if route in ("contacts/read", "contacts/config", "contacts/write"):
             return "acl:contacts:" + ("write" if route.endswith("/write") else "read")
+        if re.fullmatch(r"statements/[A-Za-z0-9_-]{1,128}/(create|rotate)", route):
+            return "acl:statements:write"
         match = re.fullmatch(r"(statements|delegations)/[A-Za-z0-9_-]{1,128}/(snapshot|append)", route)
         if match:
             return f"acl:{match[1]}:" + ("read" if match[2] == "snapshot" else "write")
@@ -75,7 +87,14 @@ def browser_tenant(request, claims, settings, issuer, claimed):
     audience = claims.get("aud")
     if isinstance(audience, str):
         audience = [audience]
-    required = browser_scope(request.method, request.url.path)
+    path = request.url.path
+    if path == ATTEST or path in SANDBOX:
+        if "x-tenant-id" in request.headers or "x-api-key" in request.headers:
+            raise ValueError("Browser product credentials must be unambiguous")
+    if path in SANDBOX and (not settings.s3rch_sandbox or issuer != TEST_ISSUER
+                            or origins != ["https://test.s3r.ch"]):
+        raise ValueError("TEST sandbox required")
+    required = browser_scope(request.method, path)
     if (not tenant or not tenant.int or not issuer or claims.get("iss") != issuer
             or type(claims.get("exp")) is not int or claims["exp"] <= time.time()
             or not isinstance(audience, list) or CLIENT not in audience
@@ -114,7 +133,7 @@ class BrowserCors:
         if scope["type"] == "http" and self.enabled:
             request = Request(scope)
             origins = request.headers.getlist("origin")
-            if origins and (scope["path"].startswith((ACL, STORAGE)) or scope["path"] == TURN):
+            if origins and (scope["path"].startswith((ACL, STORAGE)) or scope["path"] in (TURN, ATTEST, *SANDBOX)):
                 if len(origins) == 1 and origins[0] in self.other_origins:
                     return await self.default(scope, receive, send)
                 if len(origins) != 1 or "cookie" in request.headers:

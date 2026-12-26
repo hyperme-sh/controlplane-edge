@@ -60,7 +60,33 @@ These observations describe browser transport at the time of the check.
 They confer no authority over an identity, service or tool. A later provider
 or CORS failure should hide only the affected optional result.
 
+## Production SEA enrollment
+
 Before a browser has a SEA identity, Edge forwards only the two production
 enrollment POSTs under `/auth/sea/` (challenge and complete) to Auth.
 Auth validates the enrollment audience and proof. The two production sites
 use bearer-only CORS. Cookies and tenant selectors are refused.
+
+## Browser attestation and TEST sandbox
+
+A signed-in s3r.ch browser can POST to `/api/v1/oracles/v0/attest` with
+`oracles:attest`. The edge supplies the deployment tenant. Do not send
+`X-Tenant-ID`, an API key, or cookies. Oracle observations are stateless.
+
+Paid access is restricted to the TEST VM sandbox. Keep
+`CPEDGE_S3RCH_TEST_PAID_ACCESS` off unless the upstream is the TEST mock
+service with seeded fixtures. The edge requires the TEST controlplane issuer
+and exactly `https://test.s3r.ch` as the origin. The POST paths
+`/api/v1/payments/v0/intent` and `/api/v1/payments/v0/receipt` require
+`payments:sandbox:intent` and `payments:sandbox:receipt` respectively.
+Browser requests to these three endpoints share the JSON upload capacity
+limits (two per tenant, eight total), a 16 KiB body cap and a 1.5 second
+read deadline. No other payment route gains browser authority. Do not use live settlement,
+wallets or real funds. Service authorization and upstream verification still
+apply independently. Neither path grants access by itself.
+
+Signed Squad creation and owner rotation use POST on
+`/api/v1/acl/sociacl/statements/{scope}/create` and `/rotate`.
+Both require the browser credential and `acl:statements:write`. The normal
+70,000-byte JSON limit and tenant capacity apply. ACL verifies the grant,
+ownership records and chain. Neither operation is a delegation or API key route.
