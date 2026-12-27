@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import uuid
 import re
 from typing import Any
@@ -13,7 +14,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 
-from controlplane_edge.s3rch import CLIENT, browser_tenant
+from controlplane_edge.s3rch import CLIENT, ENROLLMENT_PATHS, PRODUCTION_ORIGINS, browser_tenant
 from controlplane_edge.api_keys_client import validate_api_key_remote
 from controlplane_edge.auth_utils import resolve_bearer_claims
 from controlplane_edge.closure_auth import closure_claims, closure_route
@@ -109,6 +110,8 @@ class GatewayAuthMiddleware(BaseHTTPMiddleware):
             return await call_next(request)
 
         path = request.url.path
+        test_switch = (request.method == "POST" and path == "/auth/switch-tenant"
+                       and api_settings.keycloak_issuer == TEST_CONTROLPLANE_ISSUER)
         delivery = signed_delivery(path, request.method)
         request.state.signed_payment_delivery = delivery
         if is_contact_lane_path(path, request.method) or delivery is not None:
@@ -119,6 +122,8 @@ class GatewayAuthMiddleware(BaseHTTPMiddleware):
             request.state.bearer_token = None
             return await call_next(request)
         if "Authorization" in request.headers and "X-Api-Key" in request.headers:
+            if test_switch:
+                logging.getLogger(__name__).warning("TEST tenant switch rejected: mixed-credentials")
             return JSONResponse(
                 status_code=401,
                 content={"detail": "Send either Authorization or X-Api-Key, not both"},
@@ -127,6 +132,24 @@ class GatewayAuthMiddleware(BaseHTTPMiddleware):
         bearer: str | None = None
         if auth_header and auth_header.startswith("Bearer "):
             bearer = auth_header[7:].strip()
+
+        if path in ENROLLMENT_PATHS:
+            # Auth verifies the dedicated enrollment audience before any SEA claims exist.
+            origins = request.headers.getlist("origin")
+            if (request.method != "POST" or not self._settings.edge_proxy_enabled
+                    or api_settings.keycloak_issuer != "https://auth.hyperme.sh/realms/controlplane"
+                    or request.url.query or request.scope.get("raw_path") != path.encode()
+                    or len(origins) != 1 or origins[0] not in PRODUCTION_ORIGINS
+                    or any(h in request.headers for h in ("cookie", "x-tenant-id", "x-api-key"))
+                    or len(request.headers.getlist("authorization")) != 1
+                    or not bearer or len(bearer) > 16384
+                    or not re.fullmatch(r"[A-Za-z0-9_-]+[.][A-Za-z0-9_-]+[.][A-Za-z0-9_-]+", bearer)):
+                return JSONResponse(status_code=403, content={"detail": "Invalid enrollment request"})
+            request.state.jwt_claims = None
+            request.state.bearer_token = bearer
+            request.state.user_sub = None
+            request.state.tenant_id = None
+            return await call_next(request)
 
         if (request.method == "GET" and path == TEST_SYNTHETIC_MEMBER
                 and self._settings.edge_proxy_enabled
@@ -173,7 +196,10 @@ class GatewayAuthMiddleware(BaseHTTPMiddleware):
         if bearer:
             claims = await resolve_setup_claims(bearer, path, request.method)
             if claims is None:
-                claims = await resolve_bearer_claims(bearer)
+                if test_switch:
+                    claims = await resolve_bearer_claims(bearer, test_tenant_switch=True)
+                else:
+                    claims = await resolve_bearer_claims(bearer)
             if claims is not None:
                 user_sub = str(claims.get("sub") or "") or None
 
@@ -294,6 +320,8 @@ class GatewayAuthMiddleware(BaseHTTPMiddleware):
                 content={"detail": "Invalid or missing JWT claims"},
             )
         if claims is None and not bearer:
+            if test_switch:
+                logging.getLogger(__name__).warning("TEST tenant switch rejected: missing-bearer")
             return JSONResponse(
                 status_code=401,
                 content={

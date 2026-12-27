@@ -33,6 +33,8 @@ class GatewayCrossCuttingSettings(BaseSettings):
     )
 
     s3rch_tenant: UUID | None = Field(default=None, validation_alias="S3RCH_SPANOPTICON_TENANT_ID")
+    s3rch_events: bool = Field(default=False, validation_alias="CPEDGE_S3RCH_TEST_EVENTS")
+    s3rch_sandbox: bool = Field(default=False, validation_alias="CPEDGE_S3RCH_TEST_PAID_ACCESS")
     cors_origins: str = Field(
         default="",
         description="Comma-separated origins; empty = allow * for dev only",

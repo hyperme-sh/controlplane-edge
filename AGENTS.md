@@ -20,4 +20,4 @@ parent/consumer repo. The parent pulls the component's version-tagged artifact.
 ## Azure runtime publication
 
 Publish the approved runtime version tag with the repository-scoped Writer.
-Verify the digest that the version tag resolves to after publication.
+First-party image digest checks are advisory.

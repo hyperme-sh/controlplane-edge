@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: Exact release version (for example 0.24.1)
+        description: Exact release version (for example v1.0.0)
         required: true
         type: string
 permissions:
@@ -15,7 +15,7 @@ permissions:
 jobs:
   runtime-admission:
     name: Admit the exact Edge runtime wheel
-    if: startsWith(github.ref_type == 'tag' && github.ref_name || inputs.version, 'v0.2.')
+    if: startsWith(github.ref_type == 'tag' && github.ref_name || inputs.version, 'v')
     runs-on: ${{ github.event.repository.private && fromJSON('["self-hosted", "linux", "x64", "debrunner"]') || 'ubuntu-24.04' }}
     timeout-minutes: 15
     steps:
@@ -26,7 +26,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          [[ "$REQUESTED_VERSION" =~ ^v0\.2\.(0|[1-9][0-9]*)$ ]]
+          [[ "$REQUESTED_VERSION" =~ ^v((0|[1-9][0-9]*)\.){2}(0|[1-9][0-9]*)$ ]]
           echo "ref=refs/tags/$REQUESTED_VERSION" >>"$GITHUB_OUTPUT"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
