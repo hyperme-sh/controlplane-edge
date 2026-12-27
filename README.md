@@ -299,3 +299,6 @@ The publisher reuses an existing Git version on retry and fills missing registry
 copies from the checked local archive. Both latest aliases use that archive.
 First-party digest differences do not block publication. Registry
 read and write failures still fail the job.
+
+Package versions use `MAJOR.MINOR.PATCH`. A PR may change the major or minor.
+Main allocates the next patch automatically.
