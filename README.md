@@ -294,3 +294,7 @@ before forwarding it. A cancel on the authenticated records endpoint passes
 the caller's bearer to ACL for its live User authority check.
 
 See [static browser access](docs/features/s3rch-browser.md) for s3r.ch tenant binding and CORS.
+
+The publisher reuses an existing Git version on retry and fills missing registry
+copies by tag. First-party digest differences do not block publication. Registry
+read and write failures still fail the job.
