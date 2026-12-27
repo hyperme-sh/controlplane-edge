@@ -302,3 +302,13 @@ read and write failures still fail the job.
 
 Package versions use `MAJOR.MINOR.PATCH`. A PR may change the major or minor.
 Main allocates the next patch automatically.
+
+### TEST tenant selection diagnostics
+
+For the TEST controlplane issuer, correlate a failed Payment owner step with
+Edge logs for that UTC interval. On `POST /auth/switch-tenant`, a
+`TEST tenant switch rejected` warning identifies the local rejection category.
+For example, `missing-audience` means the validator required an audience that
+was absent, while `audience` means audience validation failed. The warning
+contains no token, subject, claim values or exception message. The HTTP 401
+response is unchanged. Check Auth logs separately for forwarded requests.

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import uuid
 import re
 from typing import Any
@@ -109,6 +110,8 @@ class GatewayAuthMiddleware(BaseHTTPMiddleware):
             return await call_next(request)
 
         path = request.url.path
+        test_switch = (request.method == "POST" and path == "/auth/switch-tenant"
+                       and api_settings.keycloak_issuer == TEST_CONTROLPLANE_ISSUER)
         delivery = signed_delivery(path, request.method)
         request.state.signed_payment_delivery = delivery
         if is_contact_lane_path(path, request.method) or delivery is not None:
@@ -119,6 +122,8 @@ class GatewayAuthMiddleware(BaseHTTPMiddleware):
             request.state.bearer_token = None
             return await call_next(request)
         if "Authorization" in request.headers and "X-Api-Key" in request.headers:
+            if test_switch:
+                logging.getLogger(__name__).warning("TEST tenant switch rejected: mixed-credentials")
             return JSONResponse(
                 status_code=401,
                 content={"detail": "Send either Authorization or X-Api-Key, not both"},
@@ -191,7 +196,10 @@ class GatewayAuthMiddleware(BaseHTTPMiddleware):
         if bearer:
             claims = await resolve_setup_claims(bearer, path, request.method)
             if claims is None:
-                claims = await resolve_bearer_claims(bearer)
+                if test_switch:
+                    claims = await resolve_bearer_claims(bearer, test_tenant_switch=True)
+                else:
+                    claims = await resolve_bearer_claims(bearer)
             if claims is not None:
                 user_sub = str(claims.get("sub") or "") or None
 
@@ -312,6 +320,8 @@ class GatewayAuthMiddleware(BaseHTTPMiddleware):
                 content={"detail": "Invalid or missing JWT claims"},
             )
         if claims is None and not bearer:
+            if test_switch:
+                logging.getLogger(__name__).warning("TEST tenant switch rejected: missing-bearer")
             return JSONResponse(
                 status_code=401,
                 content={
