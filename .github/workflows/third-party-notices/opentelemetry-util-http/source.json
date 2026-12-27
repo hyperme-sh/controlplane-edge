@@ -1,9 +1,9 @@
 {
   "distribution": "opentelemetry-util-http",
-  "version": "0.67b1",
-  "url": "https://raw.githubusercontent.com/open-telemetry/opentelemetry-python-contrib/42742a16c6197289c4f679caddc771c644187dc1/LICENSE",
-  "upstream_tag": "v0.67b1",
-  "upstream_commit": "42742a16c6197289c4f679caddc771c644187dc1",
+  "version": "0.67b2",
+  "url": "https://raw.githubusercontent.com/open-telemetry/opentelemetry-python-contrib/0b11dc58abc12cb23b2701cd7b21c9b7aadc615f/LICENSE",
+  "upstream_tag": "v0.67b2",
+  "upstream_commit": "0b11dc58abc12cb23b2701cd7b21c9b7aadc615f",
   "files": {
     "LICENSE": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
   }
