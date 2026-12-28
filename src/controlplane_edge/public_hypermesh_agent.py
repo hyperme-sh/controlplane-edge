@@ -15,6 +15,7 @@ relay. No prefix match.
 
 from __future__ import annotations
 
+import os
 import uuid
 
 # Exact (method, path) pairs. Trailing slashes are stripped by the caller.
@@ -79,6 +80,24 @@ def _is_agent_update(path: str) -> bool:
     return path[len(_UPDATE_PREFIX) :] in _UPDATE_CHANNELS
 
 
+def _test_lab_post(path: str) -> bool:
+    """Plane authenticates a signed observation/grant or a scoped one-use token."""
+    if (os.getenv("CPEDGE_TEST_LAB_CONTROLLER") != "true"
+            or os.getenv("KEYCLOAK_ISSUER") != "https://auth.test.hyperme.sh/realms/controlplane"):
+        return False
+    if path == "/api/v1/hypermesh/agent/test-lab-controller":
+        return True
+    prefix = "/api/v1/hypermesh/agent/enroll/"
+    if not path.startswith(prefix):
+        return False
+    slot = path[len(prefix):]
+    try:
+        device = uuid.UUID(slot)
+    except ValueError:
+        return False
+    return device.int != 0 and str(device) == slot
+
+
 def is_public_hypermesh_agent(path: str, method: str = "GET") -> bool:
     """True for Host agent enroll / heartbeat / jobs / scorecard / tunnel / updates.
 
@@ -89,6 +108,8 @@ def is_public_hypermesh_agent(path: str, method: str = "GET") -> bool:
 
     method = method.upper()
     norm = path.rstrip("/") or "/"
+    if method == "POST" and _test_lab_post(norm):
+        return True
     if (method, norm) in PUBLIC_HYPERMESH_AGENT_EXACT:
         return True
     if method == "GET" and _is_agent_update(norm):
