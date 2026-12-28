@@ -16,6 +16,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response, StreamingResponse
 
 from controlplane_edge.s3rch import ATTEST, ENROLLMENT_PATHS, EVENTS, SANDBOX, media_scope
+from controlplane_edge.aiuditor_session import bind_session
 from controlplane_edge.aggregation_settings import OpenAPIAggregationSettings
 from controlplane_edge.group_wrap_scope import refusal as group_wrap_refusal
 from controlplane_edge.group_allocation_scope import refusal as group_allocation_refusal
@@ -541,6 +542,8 @@ class EdgeProxyMiddleware(BaseHTTPMiddleware):
         else:
             body = await request.body()
             headers = _forward_request_headers(request)
+        if match.service_id == "aiuditor" and not await bind_session(headers):
+            return Response(status_code=401)
         timeout = httpx.Timeout(self._cross.proxy_timeout_s)
         client = getattr(request.app.state, "edge_proxy_client", None)
         own_client = False

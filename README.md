@@ -319,3 +319,14 @@ POST requests for `/api/v1/hypermesh/agent/test-lab-controller` and
 The [Plane contract](https://github.com/hyperme-sh/plane/blob/main/docs/features/host-setup.md)
 uses controller signatures and single-device enrollment grants respectively.
 Browser and general device management routes retain their normal authentication.
+
+### Isolated AIuditor sessions
+
+Configure `CPEDGE_AIUDITOR_SESSION_KEY` with a dedicated random key shared
+only with AIuditor (its `API_KEY_EXCHANGE_JWT_SECRET`). For that upstream
+Edge verifies tenant and API-key exchange tokens before signing the same
+claims, including the original expiration, under the dedicated key. Other
+services continue to use the issuer key. Omit the setting for deployments
+that have not switched to isolated verification.
+
+See [operator session configuration](docs/features/aiuditor-sessions.md) for rollout and rotation.
