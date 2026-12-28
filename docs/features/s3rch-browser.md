@@ -92,3 +92,5 @@ Signed Squad creation and owner rotation use POST on
 Both require the browser credential and `acl:statements:write`. The normal
 70,000-byte JSON limit and tenant capacity apply. ACL verifies the grant,
 ownership records and chain. Neither operation is a delegation or API key route.
+
+Only the TEST issuer and https://test.s3r.ch can use the static Squad owner browser routes for challenge, submit, bot binding, forum tasks, control and task status. Edge supplies the tenant. Plane independently validates membership and ownership.
