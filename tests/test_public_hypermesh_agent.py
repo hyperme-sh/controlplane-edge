@@ -430,3 +430,22 @@ def test_direct_renewal_reaches_aiuditor_without_hypermesh(agent_app):
     assert upstream.called
     assert response.status_code == 401
     assert response.json()["detail"] == "Invalid machine proof"
+
+
+def test_test_lab_plane_credentials_are_method_and_environment_bound(monkeypatch):
+    base = "/api/v1/hypermesh/agent/"
+    paths = [base + "test-lab-controller", base + "enroll/" + str(JOB_ID)]
+    monkeypatch.setenv("CPEDGE_TEST_LAB_CONTROLLER", "true")
+    monkeypatch.setenv("KEYCLOAK_ISSUER", "https://production.invalid")
+    for path in paths:
+        assert not is_public_path(path, "POST")
+    monkeypatch.setenv("KEYCLOAK_ISSUER", "https://auth.test.hyperme.sh/realms/controlplane")
+    for path in paths:
+        assert is_public_path(path, "POST")
+        assert not is_public_path(path, "GET")
+        assert not is_public_path(path + "/extra", "POST")
+    for slot in ("invalid", JOB_ID.hex, str(uuid.UUID(int=0))):
+        assert not is_public_path(base + "enroll/" + slot, "POST")
+    monkeypatch.delenv("CPEDGE_TEST_LAB_CONTROLLER")
+    for path in paths:
+        assert not is_public_path(path, "POST")

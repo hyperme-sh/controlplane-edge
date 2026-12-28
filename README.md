@@ -312,3 +312,10 @@ For example, `missing-audience` means the validator required an audience that
 was absent, while `audience` means audience validation failed. The warning
 contains no token, subject, claim values or exception message. The HTTP 401
 response is unchanged. Check Auth logs separately for forwarded requests.
+
+In TEST, `CPEDGE_TEST_LAB_CONTROLLER=true` and the TEST realm issuer route
+POST requests for `/api/v1/hypermesh/agent/test-lab-controller` and
+`/api/v1/hypermesh/agent/enroll/{device_id}` to Plane for authentication.
+The [Plane contract](https://github.com/hyperme-sh/plane/blob/main/docs/features/host-setup.md)
+uses controller signatures and single-device enrollment grants respectively.
+Browser and general device management routes retain their normal authentication.
