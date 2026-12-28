@@ -234,7 +234,7 @@ def test_only_exact_browser_event_paths_reach_events():
 @pytest.mark.parametrize("method,route", [
     ("POST", "squad/account-link/challenge"), ("POST", "squad/account-link/submit"),
     ("PUT", "squad/bot-bindings"),
-    *(("POST", f"bots/{uuid4()}/forum/{action}") for action in ("tasks", "control", "task-status")),
+    *(("POST", f"bots/00000000-0000-4000-8000-000000000001/forum/{action}") for action in ("tasks", "control", "task-status")),
 ])
 @respx.mock
 def test_squad_browser(browser, monkeypatch, method, route):
