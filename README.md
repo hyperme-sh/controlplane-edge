@@ -328,3 +328,5 @@ Edge verifies tenant and API-key exchange tokens before signing the same
 claims, including the original expiration, under the dedicated key. Other
 services continue to use the issuer key. Omit the setting for deployments
 that have not switched to isolated verification.
+
+See [operator session configuration](docs/features/aiuditor-sessions.md) for rollout and rotation.
