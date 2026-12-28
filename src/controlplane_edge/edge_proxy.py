@@ -542,7 +542,7 @@ class EdgeProxyMiddleware(BaseHTTPMiddleware):
         else:
             body = await request.body()
             headers = _forward_request_headers(request)
-        if match.service_id == "aiuditor" and not await asyncio.to_thread(bind_session, headers):
+        if match.service_id == "aiuditor" and not await bind_session(headers):
             return Response(status_code=401)
         timeout = httpx.Timeout(self._cross.proxy_timeout_s)
         client = getattr(request.app.state, "edge_proxy_client", None)

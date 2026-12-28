@@ -14,3 +14,6 @@ this key on other services. This does not change Plane's internal credential.
 
 Roll out a translation-capable Edge before switching keys. Change both ends
 together on rotation. A mismatched pair causes tenant requests to fail.
+
+Verified Keycloak access tokens retain their original issuer and signature.
+Only the two internal session issuers participate in translation.

@@ -3,11 +3,13 @@ import os
 
 import jwt
 from controlplane_identity.configuration import api_key_exchange_secrets
-from controlplane_identity.security.api_key_exchange_jwt import try_decode_api_key_session_jwt
-from controlplane_identity.security.tenant_session_jwt import try_decode_tenant_session_jwt
+from controlplane_identity.security.api_key_exchange_jwt import ISSUER as API_ISSUER
+from controlplane_identity.security.tenant_session_jwt import ISSUER as SESSION_ISSUER
+
+from controlplane_edge.auth_utils import resolve_bearer_claims
 
 
-def bind_session(headers: dict[str, str]) -> bool:
+async def bind_session(headers: dict[str, str]) -> bool:
     key = os.getenv("CPEDGE_AIUDITOR_SESSION_KEY")
     if key is None or "Authorization" not in headers:
         return True
@@ -16,8 +18,11 @@ def bind_session(headers: dict[str, str]) -> bool:
     scheme, _, bearer = headers["Authorization"].partition(" ")
     if scheme.lower() != "bearer" or not bearer:
         return False
-    claims = try_decode_api_key_session_jwt(bearer) or try_decode_tenant_session_jwt(bearer)
+    claims = await resolve_bearer_claims(bearer)
     if not claims:
         return False
+    if claims.get("iss") not in (API_ISSUER, SESSION_ISSUER):
+        # Keycloak access tokens use independent public-key verification.
+        return True
     headers["Authorization"] = "Bearer " + jwt.encode(claims, key, algorithm="HS256")
     return True
