@@ -52,7 +52,19 @@ def media_scope(method, path):
     return None
 
 
+def squad_operation(method, path):
+    base = "/api/v1/hypermesh/"
+    if method == "PUT":
+        return path == base + "squad/bot-bindings"
+    bot = r"bots/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}"
+    return method == "POST" and (
+        path in {base + "squad/account-link/challenge", base + "squad/account-link/submit"}
+        or bool(re.fullmatch(base + bot + r"/forum/(tasks|control|task-status)", path)))
+
+
 def browser_scope(method, path):
+    if squad_operation(method, path):
+        return "openid"
     if method == "POST" and path == ATTEST:
         return "oracles:attest"
     if method == "POST" and path in EVENTS:
@@ -98,7 +110,10 @@ def browser_tenant(request, claims, settings, issuer, claimed):
     if isinstance(audience, str):
         audience = [audience]
     path = request.url.path
-    if path == ATTEST or path in SANDBOX or path in EVENTS:
+    squad = squad_operation(request.method, path)
+    if squad and (issuer != TEST_ISSUER or origins != ["https://test.s3r.ch"]):
+        raise ValueError("TEST Squad required")
+    if squad or path == ATTEST or path in SANDBOX or path in EVENTS:
         if "x-tenant-id" in request.headers or "x-api-key" in request.headers:
             raise ValueError("Browser product credentials must be unambiguous")
     if path in EVENTS and (not settings.s3rch_events or issuer != TEST_ISSUER
@@ -146,7 +161,9 @@ class BrowserCors:
         if scope["type"] == "http" and self.enabled:
             request = Request(scope)
             origins = request.headers.getlist("origin")
-            if origins and (scope["path"].startswith((ACL, STORAGE)) or scope["path"] in (TURN, ATTEST, *SANDBOX, *EVENTS)):
+            method = request.headers.get("access-control-request-method") if request.method == "OPTIONS" else request.method
+            if origins and (squad_operation(method, scope["path"]) or
+                            scope["path"].startswith((ACL, STORAGE)) or scope["path"] in (TURN, ATTEST, *SANDBOX, *EVENTS)):
                 if len(origins) == 1 and origins[0] in self.other_origins:
                     return await self.default(scope, receive, send)
                 if len(origins) != 1 or "cookie" in request.headers:

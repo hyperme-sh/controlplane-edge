@@ -37,6 +37,7 @@ def browser(monkeypatch, trusted_edge_issuer):
     monkeypatch.setenv("CPEDGE_PAYMENTS_SERVICE_URL", "https://payments.owner")
     monkeypatch.setenv("CPEDGE_STORAGE_SERVICE_URL", "https://storage.owner")
     monkeypatch.setenv("CPEDGE_ACL_SERVICE_URL", "https://acl.owner")
+    monkeypatch.setenv("CPEDGE_HYPERMESH_SERVICE_URL", "https://hm.owner")
     monkeypatch.setenv("CPEDGE_CORS_ORIGINS", ",".join(sorted(ORIGINS | {"https://portal.example"})))
     app = FastAPI()
     register_gateway_cross_cutting(app)
@@ -228,3 +229,28 @@ def test_only_exact_browser_event_paths_reach_events():
     receive = "/api/v1/events/room-webhooks/receive"
     assert browser_scope("POST", receive) is None
     assert match_edge_route(receive, config) is None
+
+
+@pytest.mark.parametrize("method,route", [
+    ("POST", "squad/account-link/challenge"), ("POST", "squad/account-link/submit"),
+    ("PUT", "squad/bot-bindings"),
+    *(("POST", f"bots/{uuid4()}/forum/{action}") for action in ("tasks", "control", "task-status")),
+])
+@respx.mock
+def test_squad_browser(browser, monkeypatch, method, route):
+    monkeypatch.setattr("controlplane_edge.s3rch.TEST_ISSUER", ISSUER)
+    path = "/api/v1/hypermesh/" + route
+    assert browser_scope(method, path) == "openid"
+    assert browser_scope("GET", path) is None
+    assert browser_scope(method, path + "/other") is None
+    origin = {"Origin": "https://test.s3r.ch"}
+    preflight = origin | {"Access-Control-Request-Method": method,
+                          "Access-Control-Request-Headers": "Authorization,Content-Type"}
+    assert browser.options(path, headers=preflight).status_code == 200
+    preflight["Access-Control-Request-Headers"] = "X-Tenant-ID"
+    assert browser.options(path, headers=preflight).status_code == 400
+    upstream = respx.request(method, "https://hm.owner" + path).mock(return_value=httpx.Response(200))
+    headers = origin | auth(scope="openid", sub=str(uuid4()))
+    assert browser.request(method, path, headers=headers, json={}).status_code == 200
+    assert upstream.calls[0].request.headers["x-tenant-id"] == TENANT
+    assert browser.request(method, path, headers=headers | {"X-Tenant-ID": TENANT}).status_code == 403
