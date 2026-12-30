@@ -81,11 +81,14 @@ def _is_agent_update(path: str) -> bool:
 
 
 def _test_lab_post(path: str) -> bool:
-    """Plane authenticates a signed observation/grant or a scoped one-use token."""
+    """Plane authenticates a signed controller or maintenance request or a scoped one-use token."""
     if (os.getenv("CPEDGE_TEST_LAB_CONTROLLER") != "true"
             or os.getenv("KEYCLOAK_ISSUER") != "https://auth.test.hyperme.sh/realms/controlplane"):
         return False
-    if path == "/api/v1/hypermesh/agent/test-lab-controller":
+    if path in (
+        "/api/v1/hypermesh/agent/test-lab-controller",
+        "/api/v1/hypermesh/agent/test-lab-maintenance",
+    ):
         return True
     prefix = "/api/v1/hypermesh/agent/enroll/"
     if not path.startswith(prefix):
