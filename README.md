@@ -4,6 +4,8 @@
 
 See [native Squad agent access](docs/features/squad-agent.md) for the two pre-session requests.
 
+For TEST lab recovery, Edge forwards `POST /api/v1/hypermesh/agent/test-lab-maintenance` to Plane with the original body and `X-Tenant-ID`. Plane verifies the signature before reserving or releasing a shared host slot. As with the signed lab controller POST, Edge skips browser authentication only when `CPEDGE_TEST_LAB_CONTROLLER=true` and `KEYCLOAK_ISSUER=https://auth.test.hyperme.sh/realms/controlplane`.
+
 ## Why
 
 Hypermesh clients need one front door for the control plane: account and tenancy APIs, marketplace and payment calls, host-agent traffic, and public catalog reads. Each of those services keeps its own process and its own OpenAPI document. This package is the gateway that checks credentials once, forwards the call to the service that owns the path, and presents the combined HTTP surface to browsers, host agents, and integrators.

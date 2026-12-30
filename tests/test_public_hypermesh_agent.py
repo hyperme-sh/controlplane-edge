@@ -435,7 +435,7 @@ def test_direct_renewal_reaches_aiuditor_without_hypermesh(agent_app):
 
 def test_test_lab_plane_credentials_are_method_and_environment_bound(monkeypatch):
     base = "/api/v1/hypermesh/agent/"
-    paths = [base + "test-lab-controller", base + "enroll/" + str(JOB_ID)]
+    paths = [base + "test-lab-controller", base + "test-lab-maintenance", base + "enroll/" + str(JOB_ID)]
     monkeypatch.setenv("CPEDGE_TEST_LAB_CONTROLLER", "true")
     monkeypatch.setenv("KEYCLOAK_ISSUER", "https://production.invalid")
     for path in paths:
@@ -450,6 +450,25 @@ def test_test_lab_plane_credentials_are_method_and_environment_bound(monkeypatch
     monkeypatch.delenv("CPEDGE_TEST_LAB_CONTROLLER")
     for path in paths:
         assert not is_public_path(path, "POST")
+
+
+@respx.mock
+def test_lab_maintenance_preserves_signed_request_and_plane_denial(agent_app, monkeypatch):
+    monkeypatch.setenv("CPEDGE_TEST_LAB_CONTROLLER", "true")
+    monkeypatch.setenv("KEYCLOAK_ISSUER", "https://auth.test.hyperme.sh/realms/controlplane")
+    path = "/api/v1/hypermesh/agent/test-lab-maintenance"
+    body = b'{"action": "acquire", "signature": "invalid"}'
+    headers = {"X-Tenant-ID": str(TENANT_ID), "Content-Type": "application/json"}
+    plane = respx.post("http://hm.agent.test" + path).mock(
+        return_value=httpx.Response(401, json={"detail": "Invalid maintenance signature"})
+    )
+    with TestClient(agent_app) as client:
+        response = client.post(path, headers=headers, content=body)
+    sent = plane.calls.last.request
+    assert sent.content == body
+    assert sent.headers["x-tenant-id"] == str(TENANT_ID)
+    assert response.status_code == 401
+    assert response.json()["detail"] == "Invalid maintenance signature"
 
 
 VERIFY = "/api/v1/oracles/fleet/verify"
