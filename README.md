@@ -11,7 +11,10 @@ During TEST Plane replacement, Edge can retry a failed connection for a bodyless
 one, two and four seconds between attempts, starting retries only within eight
 seconds or the configured proxy timeout, whichever is shorter. A connection
 timeout, read or write failure, or any HTTP response ends the attempt sequence.
-The Host keeps its own handling of the final status.
+At most five polls per worker can hold retry slots. Additional connection
+attempts use a separate per-client budget at the configured gateway rate.
+Polls outside either budget still get the original attempt. The Host keeps
+its own handling of the final status.
 
 ## Why
 

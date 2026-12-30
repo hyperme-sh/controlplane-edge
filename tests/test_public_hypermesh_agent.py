@@ -590,13 +590,52 @@ def test_poll_recovery_requires_test_scope_and_exact_route(agent_app, lab_reconn
 async def test_short_proxy_budget_does_not_start_retry(lab_reconnect):
     from unittest.mock import AsyncMock
 
-    from controlplane_edge.edge_proxy import _send_upstream
+    from controlplane_edge.edge_proxy import _PollRecovery
 
     client = AsyncMock()
     client.send.side_effect = httpx.ConnectError("refused")
     request = httpx.Request("GET", "http://hm.agent.test/api/v1/hypermesh/agent/jobs",
                             extensions={"timeout": httpx.Timeout(0.5).as_dict()})
     with pytest.raises(httpx.ConnectError):
-        await _send_upstream(client, request, test_poll=True)
+        await _PollRecovery(5).send(client, request, "client")
     assert client.send.await_count == 1
     lab_reconnect.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_reconnect_spends_only_separate_client_budget(lab_reconnect):
+    from unittest.mock import AsyncMock
+
+    from controlplane_edge.edge_proxy import _PollRecovery
+
+    policy = _PollRecovery(1)
+    client = AsyncMock()
+    client.send.side_effect = httpx.ConnectError("refused")
+    for address, count in (("one", 2), ("one", 1), ("two", 2)):
+        client.send.reset_mock()
+        request = httpx.Request("GET", "http://hm.agent.test/api/v1/hypermesh/agent/jobs",
+                                extensions={"timeout": httpx.Timeout(15).as_dict()})
+        with pytest.raises(httpx.ConnectError):
+            await policy.send(client, request, address)
+        assert client.send.await_count == count
+
+
+@pytest.mark.asyncio
+async def test_full_reconnect_budget_keeps_the_original_attempt(lab_reconnect):
+    from unittest.mock import AsyncMock
+
+    from controlplane_edge.edge_proxy import _PollRecovery
+
+    policy = _PollRecovery(5)
+    borrowers = [object() for _ in range(policy.capacity.total_tokens)]
+    for borrower in borrowers:
+        policy.capacity.acquire_on_behalf_of_nowait(borrower)
+    client = AsyncMock()
+    client.send.side_effect = httpx.ConnectError("refused")
+    request = httpx.Request("GET", "http://hm.agent.test/api/v1/hypermesh/agent/jobs")
+    with pytest.raises(httpx.ConnectError):
+        await policy.send(client, request, "client")
+    client.send.assert_awaited_once()
+    lab_reconnect.assert_not_awaited()
+    for borrower in borrowers:
+        policy.capacity.release_on_behalf_of(borrower)
