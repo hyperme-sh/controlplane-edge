@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import asyncio
+from asyncio import sleep as _reconnect_wait
 import anyio
 import re
 import logging
+from uuid import UUID
 from http.cookiejar import CookieJar, DefaultCookiePolicy
 
 import httpx
@@ -28,6 +30,8 @@ from controlplane_edge.edge_routes import (
 from controlplane_edge.edge_settings import GatewayCrossCuttingSettings
 
 from controlplane_edge.network_genesis import PUBLIC as NETWORK_PUBLIC, enrollment_status
+from controlplane_edge.public_hypermesh_agent import managed_test_lab_enabled
+from controlplane_edge.rate_limiter import TenantUserRateLimiter
 from controlplane_edge.public_paths import fleet_verifier_route, is_sumsub_webhook_path, is_contact_lane_path
 
 logger = logging.getLogger(__name__)
@@ -65,6 +69,45 @@ class _RejectCookies(DefaultCookiePolicy):
 
 def _proxy_client(timeout: httpx.Timeout) -> httpx.AsyncClient:
     return httpx.AsyncClient(timeout=timeout, cookies=CookieJar(policy=_RejectCookies()))
+
+
+class _PollRecovery:
+    """Only supplemental connection attempts spend this TEST budget."""
+
+    def __init__(self, per_minute: int):
+        self.addresses = TenantUserRateLimiter(per_minute=per_minute)
+        self.capacity = anyio.CapacityLimiter(5)
+
+    async def send(self, client, request: httpx.Request, address: str) -> httpx.Response:
+        try:
+            self.capacity.acquire_nowait()
+        except anyio.WouldBlock:
+            return await client.send(request, stream=True, follow_redirects=False)
+        try:
+            return await self._connect(client, request, address)
+        finally:
+            self.capacity.release()
+
+    async def _connect(self, client, request: httpx.Request, address: str) -> httpx.Response:
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + min(8.0, request.extensions["timeout"]["connect"])
+        delays = iter((1, 2, 4))
+        while True:
+            try:
+                return await client.send(request, stream=True, follow_redirects=False)
+            except httpx.ConnectError:
+                # A poll may dequeue work. Only establishment failures can retry.
+                delay = next(delays, None)
+                if delay is None or loop.time() + delay >= deadline:
+                    raise
+                if not self.addresses.allow(UUID(int=0), address):
+                    raise
+                await _reconnect_wait(delay)
+                remaining = deadline - loop.time()
+                if remaining <= 0:
+                    raise
+                request.extensions["timeout"]["connect"] = remaining
+                request.extensions["timeout"]["pool"] = remaining
 
 
 def _forward_request_headers(request: Request) -> dict[str, str]:
@@ -258,6 +301,7 @@ class EdgeProxyMiddleware(BaseHTTPMiddleware):
         super().__init__(app)
         self._settings = settings or OpenAPIAggregationSettings()
         self._cross = cross or GatewayCrossCuttingSettings()
+        self._poll_recovery: _PollRecovery | None = None
         self._storage_capacity = anyio.CapacityLimiter(8)
         self._lane_capacity = anyio.CapacityLimiter(16)
         self._first_contact_capacity = anyio.CapacityLimiter(8)
@@ -570,7 +614,15 @@ class EdgeProxyMiddleware(BaseHTTPMiddleware):
             extensions={"timeout": timeout.as_dict()},
         )
         try:
-            upstream = await client.send(upstream_request, stream=True, follow_redirects=False)
+            if (match.service_id == "hypermesh" and request.method == "GET"
+                    and request.url.path == "/api/v1/hypermesh/agent/jobs"
+                    and not body and managed_test_lab_enabled()):
+                if self._poll_recovery is None:
+                    self._poll_recovery = _PollRecovery(self._cross.gateway_rate_limit_per_minute)
+                address = request.client.host if request.client else "unknown"
+                upstream = await self._poll_recovery.send(client, upstream_request, address)
+            else:
+                upstream = await client.send(upstream_request, stream=True, follow_redirects=False)
         except httpx.HTTPError as exc:
             logger.warning(
                 "edge proxy upstream error service=%s: %s",

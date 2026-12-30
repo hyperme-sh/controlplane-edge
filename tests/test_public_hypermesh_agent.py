@@ -512,3 +512,130 @@ def test_fleet_verification_bounds_body_before_forwarding(agent_app, streamed):
         response = client.post(VERIFY, headers=headers, content=iter(chunks) if streamed else b"".join(chunks))
     assert response.status_code == 413
     assert not respx.calls
+
+
+@pytest.fixture
+def lab_reconnect(monkeypatch):
+    from unittest.mock import AsyncMock
+
+    monkeypatch.setenv("CPEDGE_TEST_LAB_CONTROLLER", "true")
+    monkeypatch.setenv("KEYCLOAK_ISSUER", "https://auth.test.hyperme.sh/realms/controlplane")
+    sleep = AsyncMock()
+    monkeypatch.setattr("controlplane_edge.edge_proxy._reconnect_wait", sleep)
+    return sleep
+
+
+@respx.mock
+def test_poll_reconnect_preserves_query_and_headers(agent_app, lab_reconnect):
+    path = "/api/v1/hypermesh/agent/jobs"
+    poll = respx.get("http://hm.agent.test" + path).mock(
+        side_effect=[httpx.ConnectError("refused"), httpx.Response(204)])
+    with TestClient(agent_app) as client:
+        response = client.get(path, params={"device_id": str(JOB_ID)}, headers={"X-Tenant-ID": str(TENANT_ID)})
+    assert response.status_code == 204
+    assert poll.call_count == 2
+    for call in poll.calls:
+        assert call.request.url.params["device_id"] == str(JOB_ID)
+        assert call.request.headers["X-Tenant-ID"] == str(TENANT_ID)
+
+
+@respx.mock
+def test_poll_reconnect_stops_after_three_delays(agent_app, lab_reconnect):
+    path = "/api/v1/hypermesh/agent/jobs"
+    poll = respx.get("http://hm.agent.test" + path).mock(side_effect=httpx.ConnectError("refused"))
+    with TestClient(agent_app) as client:
+        assert client.get(path).status_code == 502
+    assert poll.call_count == 4
+    assert [call.args[0] for call in lab_reconnect.await_args_list] == [1, 2, 4]
+
+
+@respx.mock
+@pytest.mark.parametrize("failure", [httpx.ConnectTimeout, httpx.ReadError, httpx.WriteError, httpx.RemoteProtocolError])
+def test_poll_does_not_retry_other_transport_errors(agent_app, lab_reconnect, failure):
+    path = "/api/v1/hypermesh/agent/jobs"
+    poll = respx.get("http://hm.agent.test" + path).mock(side_effect=failure("unavailable"))
+    with TestClient(agent_app) as client:
+        assert client.get(path).status_code == 502
+    assert poll.call_count == 1
+
+
+@respx.mock
+@pytest.mark.parametrize("status", [403, 502, 503])
+def test_poll_forwards_upstream_status_once(agent_app, lab_reconnect, status):
+    path = "/api/v1/hypermesh/agent/jobs"
+    poll = respx.get("http://hm.agent.test" + path).mock(return_value=httpx.Response(status))
+    with TestClient(agent_app) as client:
+        assert client.get(path).status_code == status
+    assert poll.call_count == 1
+
+
+@respx.mock
+def test_poll_recovery_requires_test_scope_and_exact_route(agent_app, lab_reconnect, monkeypatch):
+    path = "/api/v1/hypermesh/agent/jobs"
+    poll = respx.get("http://hm.agent.test" + path).mock(side_effect=httpx.ConnectError("refused"))
+    result = respx.post(f"http://hm.agent.test{path}/{JOB_ID}/result").mock(side_effect=httpx.ConnectError("refused"))
+    with TestClient(agent_app) as client:
+        assert client.post(f"{path}/{JOB_ID}/result", json={}).status_code == 502
+        assert client.request("GET", path, content=b"payload").status_code == 502
+        monkeypatch.delenv("CPEDGE_TEST_LAB_CONTROLLER")
+        assert client.get(path).status_code == 502
+        monkeypatch.setenv("CPEDGE_TEST_LAB_CONTROLLER", "true")
+        monkeypatch.setenv("KEYCLOAK_ISSUER", "https://auth.example.invalid")
+        assert client.get(path).status_code == 502
+    assert poll.call_count == 3
+    assert result.call_count == 1
+
+
+@pytest.mark.asyncio
+async def test_short_proxy_budget_does_not_start_retry(lab_reconnect):
+    from unittest.mock import AsyncMock
+
+    from controlplane_edge.edge_proxy import _PollRecovery
+
+    client = AsyncMock()
+    client.send.side_effect = httpx.ConnectError("refused")
+    request = httpx.Request("GET", "http://hm.agent.test/api/v1/hypermesh/agent/jobs",
+                            extensions={"timeout": httpx.Timeout(0.5).as_dict()})
+    with pytest.raises(httpx.ConnectError):
+        await _PollRecovery(5).send(client, request, "client")
+    assert client.send.await_count == 1
+    lab_reconnect.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_reconnect_spends_only_separate_client_budget(lab_reconnect):
+    from unittest.mock import AsyncMock
+
+    from controlplane_edge.edge_proxy import _PollRecovery
+
+    policy = _PollRecovery(1)
+    client = AsyncMock()
+    client.send.side_effect = httpx.ConnectError("refused")
+    for address, count in (("one", 2), ("one", 1), ("two", 2)):
+        client.send.reset_mock()
+        request = httpx.Request("GET", "http://hm.agent.test/api/v1/hypermesh/agent/jobs",
+                                extensions={"timeout": httpx.Timeout(15).as_dict()})
+        with pytest.raises(httpx.ConnectError):
+            await policy.send(client, request, address)
+        assert client.send.await_count == count
+
+
+@pytest.mark.asyncio
+async def test_full_reconnect_budget_keeps_the_original_attempt(lab_reconnect):
+    from unittest.mock import AsyncMock
+
+    from controlplane_edge.edge_proxy import _PollRecovery
+
+    policy = _PollRecovery(5)
+    borrowers = [object() for _ in range(policy.capacity.total_tokens)]
+    for borrower in borrowers:
+        policy.capacity.acquire_on_behalf_of_nowait(borrower)
+    client = AsyncMock()
+    client.send.side_effect = httpx.ConnectError("refused")
+    request = httpx.Request("GET", "http://hm.agent.test/api/v1/hypermesh/agent/jobs")
+    with pytest.raises(httpx.ConnectError):
+        await policy.send(client, request, "client")
+    client.send.assert_awaited_once()
+    lab_reconnect.assert_not_awaited()
+    for borrower in borrowers:
+        policy.capacity.release_on_behalf_of(borrower)
