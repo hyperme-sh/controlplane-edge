@@ -21,7 +21,7 @@ from controlplane_edge.closure_auth import closure_claims, closure_route
 from controlplane_edge.edge_settings import GatewayCrossCuttingSettings
 from controlplane_edge.host_setup_auth import resolve_setup_claims
 from controlplane_edge.operator_routes import signed_delivery
-from controlplane_edge.public_paths import is_public_path, is_contact_lane_path
+from controlplane_edge.public_paths import fleet_verifier_route, is_public_path, is_contact_lane_path
 
 SITE_TOKEN_HEAD = "hm_site_"
 TEST_SYNTHETIC_MEMBER = "/auth/startup/identity/synthetic-member"
@@ -55,10 +55,6 @@ _SITE_ROUTES = {
 def site_token_route(path: str, method: str) -> bool:
     """Only routes whose owning upstream validates opaque site credentials."""
     return any(re.fullmatch(pattern, path) for pattern in _SITE_ROUTES.get(method, ()))
-
-
-def fleet_verifier_route(path: str, method: str) -> bool:
-    return method == "POST" and path == "/api/v1/oracles/fleet/verify"
 
 
 def bot_agent_route(path: str, method: str) -> bool:

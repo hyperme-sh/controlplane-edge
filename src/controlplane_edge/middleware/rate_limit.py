@@ -9,9 +9,10 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 
 from controlplane_edge.rate_limiter import TenantUserRateLimiter
-from controlplane_edge.middleware.policy import bot_agent_route, fleet_verifier_route
+from controlplane_edge.middleware.policy import bot_agent_route
 from controlplane_edge.network_genesis import PUBLIC as NETWORK_PUBLIC
 from controlplane_edge.public_paths import (
+    fleet_verifier_route,
     is_issuer_session_end_path,
     is_machine_identity_path,
     is_public_path,

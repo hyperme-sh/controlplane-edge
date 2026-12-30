@@ -67,6 +67,10 @@ def is_sumsub_webhook_path(path: str, method: str) -> bool:
     }
 
 
+def fleet_verifier_route(path: str, method: str) -> bool:
+    return method == "POST" and path == "/api/v1/oracles/fleet/verify"
+
+
 def is_squad_proof(path: str, method: str) -> bool:
     return method == "POST" and path in ("/auth/squad-agent/challenge", "/auth/squad-agent/exchange")
 

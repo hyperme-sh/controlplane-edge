@@ -482,3 +482,14 @@ def test_machine_verification_is_scoped(agent_app, method, path, credential, ten
     with TestClient(agent_app) as client:
         response = client.request(method, path, headers={"Authorization": credential, "X-Tenant-ID": tenant})
     assert response.status_code == 401
+
+
+@pytest.mark.parametrize("streamed", [False, True])
+@respx.mock
+def test_fleet_verification_bounds_body_before_forwarding(agent_app, streamed):
+    headers = {"Authorization": MACHINE, "X-Tenant-ID": str(TENANT_ID), "Content-Type": "application/json"}
+    chunks = [b"x" * 65536, b"x"]
+    with TestClient(agent_app) as client:
+        response = client.post(VERIFY, headers=headers, content=iter(chunks) if streamed else b"".join(chunks))
+    assert response.status_code == 413
+    assert not respx.calls
