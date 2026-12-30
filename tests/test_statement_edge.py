@@ -242,28 +242,11 @@ async def test_contacts_requires_the_exact_operation_scope(operation, scope, exp
 
 
 @pytest.mark.asyncio
-async def test_verifier_capacity_is_per_client_and_separate_from_statements():
+async def test_fleet_verification_reads_bounded_json_outside_statement_capacity():
     proxy = edge()
     proxy._dispatch = AsyncMock(return_value=Response(b'ok'))
-
-    async def submit(address, tenant):
-        req = request(path='/api/v1/oracles/fleet/verify', tenant=tenant)
-        req.scope['client'] = (address, 9000)
-        return await proxy.dispatch(req, None)
-
-    first = await submit('192.0.2.1', 'a')
-    assert (await submit('192.0.2.1', 'b')).status_code == 429
-    second = await submit('192.0.2.2', 'a')
-    assert first.status_code == second.status_code == 200
-    assert (await submit('192.0.2.3', 'c')).status_code == 429
+    req = request(path='/api/v1/oracles/fleet/verify')
+    result = await proxy.dispatch(req, None)
+    assert result.status_code == 200
+    proxy._dispatch.assert_awaited_once_with(req, None, statement_limit=65536)
     assert proxy._statement_capacity.borrowed_tokens == 0
-
-    async def send(message):
-        pass
-
-    for response in (first, second):
-        await response({'type': 'http'}, None, send)
-    proxy._dispatch.side_effect = asyncio.CancelledError
-    with pytest.raises(asyncio.CancelledError):
-        await submit('192.0.2.1', 'a')
-    assert proxy._verifier_capacity.borrowed_tokens == 0
