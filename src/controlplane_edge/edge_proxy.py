@@ -262,6 +262,7 @@ class EdgeProxyMiddleware(BaseHTTPMiddleware):
         self._lane_capacity = anyio.CapacityLimiter(16)
         self._first_contact_capacity = anyio.CapacityLimiter(8)
         self._storage_tenant_capacity = {}
+        self._verifier_capacity = anyio.CapacityLimiter(2)
         self._statement_capacity = anyio.CapacityLimiter(8)
         self._statement_tenant_capacity = {}
 
@@ -274,8 +275,19 @@ class EdgeProxyMiddleware(BaseHTTPMiddleware):
         browser = getattr(request.state, "s3rch_browser", False)
         media = match and match.prefix in ("/api/v1/storage/media", "/api/v1/storage/allocations")
         if fleet_verifier_route(request.url.path, request.method):
-            # A claimed tenant cannot buy additional capacity before verification.
-            return await self._bounded_json(request, call_next, "fleet-verifier", 65536)
+            # Before Oracles authenticates the machine, use the same client
+            # address as the rate limiter. A borrower can hold only one slot.
+            client = request.client.host if request.client else "unknown"
+            capacity = self._verifier_capacity
+            if client in capacity.statistics().borrowers or not capacity.available_tokens:
+                return Response(status_code=429, headers={"Retry-After": "1"})
+            capacity.acquire_on_behalf_of_nowait(client)
+            try:
+                response = await self._dispatch(request, call_next, statement_limit=65536)
+                return StorageCapacityResponse(response, capacity, client)
+            except BaseException:
+                capacity.release_on_behalf_of(client)
+                raise
         if media and not media_scope(request.method, request.url.path):
             return Response(status_code=404)
         # ASGI already decoded the path once. Do not let a second upstream
