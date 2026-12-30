@@ -12,6 +12,7 @@ from controlplane_edge.rate_limiter import TenantUserRateLimiter
 from controlplane_edge.middleware.policy import bot_agent_route
 from controlplane_edge.network_genesis import PUBLIC as NETWORK_PUBLIC
 from controlplane_edge.public_paths import (
+    fleet_verifier_route,
     is_issuer_session_end_path,
     is_machine_identity_path,
     is_public_path,
@@ -60,6 +61,7 @@ class GatewayRateLimitMiddleware(BaseHTTPMiddleware):
 
         if (
             bot_agent_route(path, request.method)
+            or fleet_verifier_route(path, request.method)
             or is_machine_identity_path(path, request.method)
             or is_issuer_session_end_path(path, request.method)
             or is_squad_proof(path, request.method)

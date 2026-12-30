@@ -239,3 +239,14 @@ async def test_contacts_requires_the_exact_operation_scope(operation, scope, exp
     )
     assert response.status_code == expected
     assert proxy._dispatch.await_count == int(expected == 200)
+
+
+@pytest.mark.asyncio
+async def test_fleet_verification_reads_bounded_json_outside_statement_capacity():
+    proxy = edge()
+    proxy._dispatch = AsyncMock(return_value=Response(b'ok'))
+    req = request(path='/api/v1/oracles/fleet/verify')
+    result = await proxy.dispatch(req, None)
+    assert result.status_code == 200
+    proxy._dispatch.assert_awaited_once_with(req, None, statement_limit=65536)
+    assert proxy._statement_capacity.borrowed_tokens == 0

@@ -21,7 +21,7 @@ from controlplane_edge.closure_auth import closure_claims, closure_route
 from controlplane_edge.edge_settings import GatewayCrossCuttingSettings
 from controlplane_edge.host_setup_auth import resolve_setup_claims
 from controlplane_edge.operator_routes import signed_delivery
-from controlplane_edge.public_paths import is_public_path, is_contact_lane_path
+from controlplane_edge.public_paths import fleet_verifier_route, is_public_path, is_contact_lane_path
 
 SITE_TOKEN_HEAD = "hm_site_"
 TEST_SYNTHETIC_MEMBER = "/auth/startup/identity/synthetic-member"
@@ -299,6 +299,15 @@ class GatewayAuthMiddleware(BaseHTTPMiddleware):
             return await call_next(request)
 
         if is_public_path(path, request.method, include_signed=False):
+            return await call_next(request)
+
+        # Oracles and Plane validate the machine and assignment. Never mint user claims.
+        if (claims is None and tenant_id is not None and self._settings.edge_proxy_enabled
+                and fleet_verifier_route(path, request.method)
+                and len(request.headers.getlist("authorization")) == 1
+                and len(request.headers.getlist("x-tenant-id")) == 1
+                and not api_key_header and bearer
+                and re.fullmatch(r"hm_msi_[0-9a-f-]{36}\.[A-Za-z0-9_-]{43}", bearer)):
             return await call_next(request)
 
         if (claims is None and bearer and looks_like_site_machine_token(bearer)

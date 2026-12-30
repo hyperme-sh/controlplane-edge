@@ -28,7 +28,7 @@ from controlplane_edge.edge_routes import (
 from controlplane_edge.edge_settings import GatewayCrossCuttingSettings
 
 from controlplane_edge.network_genesis import PUBLIC as NETWORK_PUBLIC, enrollment_status
-from controlplane_edge.public_paths import is_sumsub_webhook_path, is_contact_lane_path
+from controlplane_edge.public_paths import fleet_verifier_route, is_sumsub_webhook_path, is_contact_lane_path
 
 logger = logging.getLogger(__name__)
 
@@ -273,6 +273,8 @@ class EdgeProxyMiddleware(BaseHTTPMiddleware):
         match = match_edge_route(request.url.path, self._settings)
         browser = getattr(request.state, "s3rch_browser", False)
         media = match and match.prefix in ("/api/v1/storage/media", "/api/v1/storage/allocations")
+        if fleet_verifier_route(request.url.path, request.method):
+            return await self._dispatch(request, call_next, statement_limit=65536)
         if media and not media_scope(request.method, request.url.path):
             return Response(status_code=404)
         # ASGI already decoded the path once. Do not let a second upstream
