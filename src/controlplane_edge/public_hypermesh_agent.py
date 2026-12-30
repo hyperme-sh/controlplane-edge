@@ -80,10 +80,14 @@ def _is_agent_update(path: str) -> bool:
     return path[len(_UPDATE_PREFIX) :] in _UPDATE_CHANNELS
 
 
+def managed_test_lab_enabled() -> bool:
+    return (os.getenv("CPEDGE_TEST_LAB_CONTROLLER") == "true"
+            and os.getenv("KEYCLOAK_ISSUER") == "https://auth.test.hyperme.sh/realms/controlplane")
+
+
 def _test_lab_post(path: str) -> bool:
     """Plane authenticates a signed controller or maintenance request or a scoped one-use token."""
-    if (os.getenv("CPEDGE_TEST_LAB_CONTROLLER") != "true"
-            or os.getenv("KEYCLOAK_ISSUER") != "https://auth.test.hyperme.sh/realms/controlplane"):
+    if not managed_test_lab_enabled():
         return False
     if path in (
         "/api/v1/hypermesh/agent/test-lab-controller",

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from asyncio import sleep as _reconnect_wait
 import anyio
 import re
 import logging
@@ -28,6 +29,7 @@ from controlplane_edge.edge_routes import (
 from controlplane_edge.edge_settings import GatewayCrossCuttingSettings
 
 from controlplane_edge.network_genesis import PUBLIC as NETWORK_PUBLIC, enrollment_status
+from controlplane_edge.public_hypermesh_agent import managed_test_lab_enabled
 from controlplane_edge.public_paths import fleet_verifier_route, is_sumsub_webhook_path, is_contact_lane_path
 
 logger = logging.getLogger(__name__)
@@ -65,6 +67,27 @@ class _RejectCookies(DefaultCookiePolicy):
 
 def _proxy_client(timeout: httpx.Timeout) -> httpx.AsyncClient:
     return httpx.AsyncClient(timeout=timeout, cookies=CookieJar(policy=_RejectCookies()))
+
+
+async def _send_upstream(client, request: httpx.Request, *, test_poll: bool) -> httpx.Response:
+    # A poll may dequeue work. Only connection establishment is safe to repeat.
+    if not test_poll:
+        return await client.send(request, stream=True, follow_redirects=False)
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + min(8.0, request.extensions["timeout"]["connect"])
+    delays = iter((1, 2, 4))
+    while True:
+        try:
+            return await client.send(request, stream=True, follow_redirects=False)
+        except httpx.ConnectError:
+            delay = next(delays, None)
+            if delay is None or loop.time() + delay >= deadline:
+                raise
+            await _reconnect_wait(delay)
+            remaining = deadline - loop.time()
+            if remaining <= 0:
+                raise
+            request.extensions["timeout"]["connect"] = remaining
 
 
 def _forward_request_headers(request: Request) -> dict[str, str]:
@@ -570,7 +593,12 @@ class EdgeProxyMiddleware(BaseHTTPMiddleware):
             extensions={"timeout": timeout.as_dict()},
         )
         try:
-            upstream = await client.send(upstream_request, stream=True, follow_redirects=False)
+            upstream = await _send_upstream(
+                client, upstream_request,
+                test_poll=(match.service_id == "hypermesh" and request.method == "GET"
+                           and request.url.path == "/api/v1/hypermesh/agent/jobs"
+                           and not body and managed_test_lab_enabled()),
+            )
         except httpx.HTTPError as exc:
             logger.warning(
                 "edge proxy upstream error service=%s: %s",
