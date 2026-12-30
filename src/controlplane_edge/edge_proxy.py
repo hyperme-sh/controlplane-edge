@@ -301,7 +301,7 @@ class EdgeProxyMiddleware(BaseHTTPMiddleware):
         super().__init__(app)
         self._settings = settings or OpenAPIAggregationSettings()
         self._cross = cross or GatewayCrossCuttingSettings()
-        self._poll_recovery = _PollRecovery(self._cross.gateway_rate_limit_per_minute)
+        self._poll_recovery: _PollRecovery | None = None
         self._storage_capacity = anyio.CapacityLimiter(8)
         self._lane_capacity = anyio.CapacityLimiter(16)
         self._first_contact_capacity = anyio.CapacityLimiter(8)
@@ -617,6 +617,8 @@ class EdgeProxyMiddleware(BaseHTTPMiddleware):
             if (match.service_id == "hypermesh" and request.method == "GET"
                     and request.url.path == "/api/v1/hypermesh/agent/jobs"
                     and not body and managed_test_lab_enabled()):
+                if self._poll_recovery is None:
+                    self._poll_recovery = _PollRecovery(self._cross.gateway_rate_limit_per_minute)
                 address = request.client.host if request.client else "unknown"
                 upstream = await self._poll_recovery.send(client, upstream_request, address)
             else:
