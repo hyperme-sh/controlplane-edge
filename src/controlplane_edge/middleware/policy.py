@@ -57,6 +57,10 @@ def site_token_route(path: str, method: str) -> bool:
     return any(re.fullmatch(pattern, path) for pattern in _SITE_ROUTES.get(method, ()))
 
 
+def fleet_verifier_route(path: str, method: str) -> bool:
+    return method == "POST" and path == "/api/v1/oracles/fleet/verify"
+
+
 def bot_agent_route(path: str, method: str) -> bool:
     """Only the three agent operations authenticated by the owning Plane."""
     return method == "POST" and re.fullmatch(
@@ -299,6 +303,15 @@ class GatewayAuthMiddleware(BaseHTTPMiddleware):
             return await call_next(request)
 
         if is_public_path(path, request.method, include_signed=False):
+            return await call_next(request)
+
+        # Oracles and Plane validate the machine and assignment. Never mint user claims.
+        if (claims is None and tenant_id is not None and self._settings.edge_proxy_enabled
+                and fleet_verifier_route(path, request.method)
+                and len(request.headers.getlist("authorization")) == 1
+                and len(request.headers.getlist("x-tenant-id")) == 1
+                and not api_key_header and bearer
+                and re.fullmatch(r"hm_msi_[0-9a-f-]{36}\.[A-Za-z0-9_-]{43}", bearer)):
             return await call_next(request)
 
         if (claims is None and bearer and looks_like_site_machine_token(bearer)

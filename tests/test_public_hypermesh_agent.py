@@ -24,6 +24,7 @@ def agent_app(monkeypatch: pytest.MonkeyPatch) -> FastAPI:
     monkeypatch.setenv("CPEDGE_HYPERMESH_GATEWAY_SERVICE_URL", "http://hmr.agent.test")
     monkeypatch.setenv("CPEDGE_RATE_LIMIT_PER_MINUTE", "5000")
     monkeypatch.setenv("CPEDGE_AIUDITOR_SERVICE_URL", "http://aiuditor.agent.test")
+    monkeypatch.setenv("CPEDGE_ORACLES_SERVICE_URL", "http://oracles.agent.test")
     import controlplane_api.config as api_config
 
     monkeypatch.setattr(api_config.settings, "keycloak_jwks_url", None)
@@ -449,3 +450,35 @@ def test_test_lab_plane_credentials_are_method_and_environment_bound(monkeypatch
     monkeypatch.delenv("CPEDGE_TEST_LAB_CONTROLLER")
     for path in paths:
         assert not is_public_path(path, "POST")
+
+
+VERIFY = "/api/v1/oracles/fleet/verify"
+MACHINE = f"Bearer hm_msi_{JOB_ID}." + "a" * 43
+
+
+@respx.mock
+def test_oracles_owns_machine_verification(agent_app):
+    assert not is_public_path(VERIFY, "POST")
+    route = respx.post("http://oracles.agent.test" + VERIFY).mock(
+        return_value=httpx.Response(403, json={"detail": "assignment denied"}))
+    with TestClient(agent_app) as client:
+        response = client.post(VERIFY, headers={"Authorization": MACHINE, "X-Tenant-ID": str(TENANT_ID)}, json={})
+    assert response.status_code == 403
+    assert response.json()["detail"] == "assignment denied"
+    request = route.calls[0].request
+    assert request.headers["authorization"] == MACHINE
+    assert request.headers["x-tenant-id"] == str(TENANT_ID)
+
+
+@pytest.mark.parametrize("method,path,credential,tenant", [
+    ("GET", VERIFY, MACHINE, str(TENANT_ID)),
+    ("POST", VERIFY + "/extra", MACHINE, str(TENANT_ID)),
+    ("POST", VERIFY, "Bearer hm_dev_test", str(TENANT_ID)),
+    ("POST", VERIFY, MACHINE, ""),
+    ("POST", VERIFY, MACHINE[:-1], str(TENANT_ID)),
+])
+@respx.mock
+def test_machine_verification_is_scoped(agent_app, method, path, credential, tenant):
+    with TestClient(agent_app) as client:
+        response = client.request(method, path, headers={"Authorization": credential, "X-Tenant-ID": tenant})
+    assert response.status_code == 401
