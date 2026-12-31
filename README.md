@@ -11,10 +11,17 @@ During TEST Plane replacement, Edge can retry a failed connection for a bodyless
 one, two and four seconds between attempts, starting retries only within eight
 seconds or the configured proxy timeout, whichever is shorter. A connection
 timeout, read or write failure, or any HTTP response ends the attempt sequence.
-At most five polls per worker can hold retry slots. Additional connection
+First attempts do not occupy retry slots. At most five polls per worker can
+hold a slot after connection failure. Additional connection
 attempts use a separate per-client budget at the configured gateway rate.
 Polls outside either budget still get the original attempt. The Host keeps
 its own handling of the final status.
+
+For these TEST polls, a terminal 502 has one bounded warning reason.
+`capacity` and `rate` identify the worker and client limits, `deadline`
+and `attempts` identify reconnect exhaustion, `timeout` and `transport`
+identify HTTP client errors, and `upstream` means the service replied 502.
+These warnings contain no request data.
 
 ## Why
 
