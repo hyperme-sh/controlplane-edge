@@ -79,35 +79,60 @@ class _PollRecovery:
         self.capacity = anyio.CapacityLimiter(5)
 
     async def send(self, client, request: httpx.Request, address: str) -> httpx.Response:
+        started = asyncio.get_running_loop().time()
         try:
-            self.capacity.acquire_nowait()
-        except anyio.WouldBlock:
-            return await client.send(request, stream=True, follow_redirects=False)
-        try:
-            return await self._connect(client, request, address)
-        finally:
-            self.capacity.release()
+            response = await self._connect(client, request, address, started)
+        except httpx.ConnectError:
+            # The reconnect loop already recorded the limiting condition.
+            raise
+        except httpx.TimeoutException:
+            logger.warning("TEST job poll failure reason=timeout")
+            raise
+        except httpx.HTTPError:
+            logger.warning("TEST job poll failure reason=transport")
+            raise
+        if response.status_code == 502:
+            logger.warning("TEST job poll failure reason=upstream")
+        return response
 
-    async def _connect(self, client, request: httpx.Request, address: str) -> httpx.Response:
+    async def _connect(self, client, request, address, started):
+        try:
+            return await client.send(request, stream=True, follow_redirects=False)
+        except httpx.ConnectError as failure:
+            # A poll may dequeue work. Only establishment failures can retry.
+            try:
+                self.capacity.acquire_nowait()
+            except anyio.WouldBlock:
+                logger.warning("TEST job poll failure reason=capacity")
+                raise failure from None
+            try:
+                return await self._retry(client, request, address, started, failure)
+            finally:
+                self.capacity.release()
+
+    async def _retry(self, client, request, address, started, failure):
         loop = asyncio.get_running_loop()
-        deadline = loop.time() + min(8.0, request.extensions["timeout"]["connect"])
-        delays = iter((1, 2, 4))
-        while True:
+        deadline = started + min(8.0, request.extensions["timeout"]["connect"])
+        for delay in (1, 2, 4):
+            if loop.time() + delay >= deadline:
+                logger.warning("TEST job poll failure reason=deadline")
+                raise failure
+            if not self.addresses.allow(UUID(int=0), address):
+                logger.warning("TEST job poll failure reason=rate")
+                raise failure
+            await _reconnect_wait(delay)
+            remaining = deadline - loop.time()
+            if remaining <= 0:
+                logger.warning("TEST job poll failure reason=deadline")
+                raise failure
+            request.extensions["timeout"]["connect"] = remaining
+            request.extensions["timeout"]["pool"] = remaining
             try:
                 return await client.send(request, stream=True, follow_redirects=False)
-            except httpx.ConnectError:
-                # A poll may dequeue work. Only establishment failures can retry.
-                delay = next(delays, None)
-                if delay is None or loop.time() + delay >= deadline:
-                    raise
-                if not self.addresses.allow(UUID(int=0), address):
-                    raise
-                await _reconnect_wait(delay)
-                remaining = deadline - loop.time()
-                if remaining <= 0:
-                    raise
-                request.extensions["timeout"]["connect"] = remaining
-                request.extensions["timeout"]["pool"] = remaining
+            except httpx.ConnectError as error:
+                failure = error
+        logger.warning("TEST job poll failure reason=attempts")
+        raise failure
 
 
 def _forward_request_headers(request: Request) -> dict[str, str]:

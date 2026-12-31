@@ -639,3 +639,57 @@ async def test_full_reconnect_budget_keeps_the_original_attempt(lab_reconnect):
     lab_reconnect.assert_not_awaited()
     for borrower in borrowers:
         policy.capacity.release_on_behalf_of(borrower)
+
+
+@pytest.mark.asyncio
+async def test_first_polls_leave_all_reconnect_slots_available(lab_reconnect):
+    import asyncio
+    from unittest.mock import AsyncMock
+
+    from controlplane_edge.edge_proxy import _PollRecovery
+
+    policy = _PollRecovery(5)
+    entered = asyncio.Event()
+    release = asyncio.Event()
+    path = "http://hm.agent.test/api/v1/hypermesh/agent/jobs"
+
+    async def slow(*args, **kwargs):
+        entered.set()
+        await release.wait()
+        return httpx.Response(204)
+
+    client = AsyncMock()
+    client.send.side_effect = slow
+    first = asyncio.create_task(policy.send(client, httpx.Request("GET", path), "one"))
+    try:
+        await asyncio.wait_for(entered.wait(), 2)
+        assert policy.capacity.borrowed_tokens == 0
+        other = AsyncMock()
+        other.send.side_effect = [httpx.ConnectError("private"), httpx.Response(204)]
+        request = httpx.Request("GET", path, extensions={"timeout": httpx.Timeout(15).as_dict()})
+        assert (await policy.send(other, request, "two")).status_code == 204
+        assert other.send.await_count == 2
+        assert policy.capacity.borrowed_tokens == 0
+    finally:
+        release.set()
+        await first
+
+
+@pytest.mark.parametrize("outcome,reason", [
+    (httpx.ConnectError("private"), "attempts"),
+    (httpx.ReadError("private"), "transport"),
+    (httpx.ConnectTimeout("private"), "timeout"),
+    (httpx.Response(502), "upstream"),
+])
+@respx.mock
+def test_poll_failure_logs_one_bounded_reason(agent_app, lab_reconnect, caplog, outcome, reason):
+    path = "/api/v1/hypermesh/agent/jobs"
+    poll = respx.get("http://hm.agent.test" + path)
+    if isinstance(outcome, httpx.Response):
+        poll.return_value = outcome
+    else:
+        poll.side_effect = outcome
+    with TestClient(agent_app) as client:
+        assert client.get(path, params={"device_id": "private"}).status_code == 502
+    messages = [record.message for record in caplog.records if "TEST job poll failure" in record.message]
+    assert messages == [f"TEST job poll failure reason={reason}"]
