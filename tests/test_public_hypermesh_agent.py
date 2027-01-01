@@ -581,11 +581,25 @@ def test_poll_forwards_upstream_status_once(agent_app, lab_reconnect, status):
 
 
 @respx.mock
+@pytest.mark.parametrize("wait,expected", [("30", 204), ("31", 502), ("30, 30", 502)])
+def test_long_poll_window_requires_fixed_host_signal(agent_app, lab_reconnect, wait, expected):
+    path = "/api/v1/hypermesh/agent/jobs"
+    poll = respx.get("http://hm.agent.test" + path).mock(
+        side_effect=[httpx.ConnectError("starting") for _ in range(7)] + [httpx.Response(204)])
+    with TestClient(agent_app) as client:
+        response = client.get(path, headers={"X-Hypermesh-Poll-Wait": wait})
+    assert response.status_code == expected
+    delays = [1, 2, 4, 4, 5, 6, 6] if expected == 204 else [1, 2, 4, 4]
+    assert [call.args[0] for call in lab_reconnect.await_args_list] == delays
+    assert all("x-hypermesh-poll-wait" not in call.request.headers for call in poll.calls)
+
+
+@respx.mock
 def test_poll_recovery_requires_test_scope_and_exact_route(agent_app, lab_reconnect, monkeypatch):
     path = "/api/v1/hypermesh/agent/jobs"
     poll = respx.get("http://hm.agent.test" + path).mock(side_effect=httpx.ConnectError("refused"))
     result = respx.post(f"http://hm.agent.test{path}/{JOB_ID}/result").mock(side_effect=httpx.ConnectError("refused"))
-    with TestClient(agent_app) as client:
+    with TestClient(agent_app, headers={"X-Hypermesh-Poll-Wait": "30"}) as client:
         assert client.post(f"{path}/{JOB_ID}/result", json={}).status_code == 502
         assert client.request("GET", path, content=b"payload").status_code == 502
         monkeypatch.delenv("CPEDGE_TEST_LAB_CONTROLLER")
@@ -598,7 +612,8 @@ def test_poll_recovery_requires_test_scope_and_exact_route(agent_app, lab_reconn
 
 
 @pytest.mark.asyncio
-async def test_short_proxy_budget_does_not_start_retry(lab_reconnect):
+@pytest.mark.parametrize("extended", [False, True])
+async def test_short_proxy_budget_does_not_start_retry(lab_reconnect, extended):
     from unittest.mock import AsyncMock
 
     from controlplane_edge.edge_proxy import _PollRecovery
@@ -606,7 +621,7 @@ async def test_short_proxy_budget_does_not_start_retry(lab_reconnect):
     client = AsyncMock()
     client.send.side_effect = httpx.ConnectError("refused")
     request = httpx.Request("GET", "http://hm.agent.test/api/v1/hypermesh/agent/jobs",
-                            extensions={"timeout": httpx.Timeout(0.5).as_dict()})
+                            extensions={"timeout": httpx.Timeout(0.5).as_dict(), "test_poll_wait": extended})
     with pytest.raises(httpx.ConnectError):
         await _PollRecovery(5).send(client, request, "client")
     assert client.send.await_count == 1
