@@ -8,7 +8,7 @@ For TEST lab recovery, Edge forwards `POST /api/v1/hypermesh/agent/test-lab-main
 
 During TEST Plane replacement, Edge can retry a failed connection for a bodyless
 `GET /api/v1/hypermesh/agent/jobs` under the same two TEST settings. It waits
-one, two and four seconds between attempts, starting retries only within eight
+one, two, four and four seconds between attempts. Retries start only within twelve
 seconds or the configured proxy timeout, whichever is shorter. A connection
 timeout, read or write failure, or any HTTP response ends the attempt sequence.
 First attempts do not occupy retry slots. At most five polls per worker can

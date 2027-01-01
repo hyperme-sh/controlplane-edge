@@ -540,13 +540,24 @@ def test_poll_reconnect_preserves_query_and_headers(agent_app, lab_reconnect):
 
 
 @respx.mock
-def test_poll_reconnect_stops_after_three_delays(agent_app, lab_reconnect):
+def test_poll_recovers_when_plane_returns_on_last_connection(agent_app, lab_reconnect):
+    path = "/api/v1/hypermesh/agent/jobs"
+    poll = respx.get("http://hm.agent.test" + path).mock(
+        side_effect=[httpx.ConnectError("refused") for _ in range(4)] + [httpx.Response(204)])
+    with TestClient(agent_app) as client:
+        assert client.get(path).status_code == 204
+    assert poll.call_count == 5
+    assert lab_reconnect.await_count == 4
+
+
+@respx.mock
+def test_poll_reconnect_stops_after_four_delays(agent_app, lab_reconnect):
     path = "/api/v1/hypermesh/agent/jobs"
     poll = respx.get("http://hm.agent.test" + path).mock(side_effect=httpx.ConnectError("refused"))
     with TestClient(agent_app) as client:
         assert client.get(path).status_code == 502
-    assert poll.call_count == 4
-    assert [call.args[0] for call in lab_reconnect.await_args_list] == [1, 2, 4]
+    assert poll.call_count == 5
+    assert [call.args[0] for call in lab_reconnect.await_args_list] == [1, 2, 4, 4]
 
 
 @respx.mock
