@@ -10,7 +10,8 @@ During TEST Plane replacement, Edge can retry a failed connection for a bodyless
 `GET /api/v1/hypermesh/agent/jobs` under the same two TEST settings.
 The default reconnect window is twelve seconds. [Hosts with longer timeouts](docs/features/test-job-polling.md)
 can request thirty seconds. The configured proxy timeout caps both windows.
-A connection timeout, read or write failure, or any HTTP response ends retries.
+Only opted-in polls retry connection timeouts, with up to three seconds per
+connection attempt. Read or write failures and HTTP responses end retries.
 First attempts do not occupy retry slots. At most five polls per worker can
 hold a slot after connection failure. Additional connection
 attempts use a separate per-client budget at the configured gateway rate.

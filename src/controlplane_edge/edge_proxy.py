@@ -82,7 +82,7 @@ class _PollRecovery:
         started = asyncio.get_running_loop().time()
         try:
             response = await self._connect(client, request, address, started)
-        except httpx.ConnectError:
+        except (httpx.ConnectError, httpx.ConnectTimeout):
             # The reconnect loop already recorded the limiting condition.
             raise
         except httpx.TimeoutException:
@@ -96,9 +96,18 @@ class _PollRecovery:
         return response
 
     async def _connect(self, client, request, address, started):
+        extended = request.extensions.get("test_poll_wait") is True
+        if extended:
+            # A disappearing Compose address must not consume the whole window.
+            timeout = request.extensions["timeout"]
+            budget = min(30.0, timeout["connect"])
+            timeout["connect"] = min(3.0, budget)
         try:
             return await client.send(request, stream=True, follow_redirects=False)
-        except httpx.ConnectError as failure:
+        except (httpx.ConnectError, httpx.ConnectTimeout) as failure:
+            if not extended and isinstance(failure, httpx.ConnectTimeout):
+                logger.warning("TEST job poll failure reason=timeout")
+                raise
             # A poll may dequeue work. Only establishment failures can retry.
             try:
                 self.capacity.acquire_nowait()
@@ -106,15 +115,17 @@ class _PollRecovery:
                 logger.warning("TEST job poll failure reason=capacity")
                 raise failure from None
             try:
-                return await self._retry(client, request, address, started, failure)
+                if not extended:
+                    budget = min(12.0, request.extensions["timeout"]["connect"])
+                return await self._retry(client, request, address, started, failure, budget)
             finally:
                 self.capacity.release()
 
-    async def _retry(self, client, request, address, started, failure):
+    async def _retry(self, client, request, address, started, failure, budget):
         loop = asyncio.get_running_loop()
         # Only Hosts with a longer HTTP timeout can wait through a cold start.
         extended = request.extensions.get("test_poll_wait") is True
-        deadline = started + min(30.0 if extended else 12.0, request.extensions["timeout"]["connect"])
+        deadline = started + budget
         delays = (1, 2, 4, 4, 5, 6, 6) if extended else (1, 2, 4, 4)
         for delay in delays:
             if loop.time() + delay >= deadline:
@@ -128,11 +139,14 @@ class _PollRecovery:
             if remaining <= 0:
                 logger.warning("TEST job poll failure reason=deadline")
                 raise failure
-            request.extensions["timeout"]["connect"] = remaining
+            request.extensions["timeout"]["connect"] = min(3.0, remaining) if extended else remaining
             request.extensions["timeout"]["pool"] = remaining
             try:
                 return await client.send(request, stream=True, follow_redirects=False)
-            except httpx.ConnectError as error:
+            except (httpx.ConnectError, httpx.ConnectTimeout) as error:
+                if not extended and isinstance(error, httpx.ConnectTimeout):
+                    logger.warning("TEST job poll failure reason=timeout")
+                    raise
                 failure = error
         logger.warning("TEST job poll failure reason=attempts")
         raise failure
