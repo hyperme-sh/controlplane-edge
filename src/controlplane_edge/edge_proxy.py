@@ -112,9 +112,11 @@ class _PollRecovery:
 
     async def _retry(self, client, request, address, started, failure):
         loop = asyncio.get_running_loop()
-        # Leave room for a reply inside the Host client’s 15-second timeout.
-        deadline = started + min(12.0, request.extensions["timeout"]["connect"])
-        for delay in (1, 2, 4, 4):
+        # Only Hosts with a longer HTTP timeout can wait through a cold start.
+        extended = request.extensions.get("test_poll_wait") is True
+        deadline = started + min(30.0 if extended else 12.0, request.extensions["timeout"]["connect"])
+        delays = (1, 2, 4, 4, 5, 6, 6) if extended else (1, 2, 4, 4)
+        for delay in delays:
             if loop.time() + delay >= deadline:
                 logger.warning("TEST job poll failure reason=deadline")
                 raise failure
@@ -643,6 +645,9 @@ class EdgeProxyMiddleware(BaseHTTPMiddleware):
             if (match.service_id == "hypermesh" and request.method == "GET"
                     and request.url.path == "/api/v1/hypermesh/agent/jobs"
                     and not body and managed_test_lab_enabled()):
+                upstream_request.headers.pop("x-hypermesh-poll-wait", None)
+                if request.headers.getlist("x-hypermesh-poll-wait") == ["30"]:
+                    upstream_request.extensions["test_poll_wait"] = True
                 if self._poll_recovery is None:
                     self._poll_recovery = _PollRecovery(self._cross.gateway_rate_limit_per_minute)
                 address = request.client.host if request.client else "unknown"

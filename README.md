@@ -7,10 +7,10 @@ See [native Squad agent access](docs/features/squad-agent.md) for the two pre-se
 For TEST lab recovery, Edge forwards `POST /api/v1/hypermesh/agent/test-lab-maintenance` to Plane with the original body and `X-Tenant-ID`. Plane verifies the signature before reserving or releasing a shared host slot. As with the signed lab controller POST, Edge skips browser authentication only when `CPEDGE_TEST_LAB_CONTROLLER=true` and `KEYCLOAK_ISSUER=https://auth.test.hyperme.sh/realms/controlplane`.
 
 During TEST Plane replacement, Edge can retry a failed connection for a bodyless
-`GET /api/v1/hypermesh/agent/jobs` under the same two TEST settings. It waits
-one, two, four and four seconds between attempts. Retries start only within twelve
-seconds or the configured proxy timeout, whichever is shorter. A connection
-timeout, read or write failure, or any HTTP response ends the attempt sequence.
+`GET /api/v1/hypermesh/agent/jobs` under the same two TEST settings.
+The default reconnect window is twelve seconds. [Hosts with longer timeouts](docs/features/test-job-polling.md)
+can request thirty seconds. The configured proxy timeout caps both windows.
+A connection timeout, read or write failure, or any HTTP response ends retries.
 First attempts do not occupy retry slots. At most five polls per worker can
 hold a slot after connection failure. Additional connection
 attempts use a separate per-client budget at the configured gateway rate.
