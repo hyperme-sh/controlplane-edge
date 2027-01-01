@@ -112,8 +112,9 @@ class _PollRecovery:
 
     async def _retry(self, client, request, address, started, failure):
         loop = asyncio.get_running_loop()
-        deadline = started + min(8.0, request.extensions["timeout"]["connect"])
-        for delay in (1, 2, 4):
+        # Leave room for a reply inside the Host client’s 15-second timeout.
+        deadline = started + min(12.0, request.extensions["timeout"]["connect"])
+        for delay in (1, 2, 4, 4):
             if loop.time() + delay >= deadline:
                 logger.warning("TEST job poll failure reason=deadline")
                 raise failure
