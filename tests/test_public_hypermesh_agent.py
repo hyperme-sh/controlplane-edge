@@ -719,3 +719,27 @@ def test_poll_failure_logs_one_bounded_reason(agent_app, lab_reconnect, caplog, 
         assert client.get(path, params={"device_id": "private"}).status_code == 502
     messages = [record.message for record in caplog.records if "TEST job poll failure" in record.message]
     assert messages == [f"TEST job poll failure reason={reason}"]
+
+
+@respx.mock
+def test_opted_in_poll_recovers_connect_timeouts(agent_app, lab_reconnect):
+    path = "/api/v1/hypermesh/agent/jobs"
+    poll = respx.get("http://hm.agent.test" + path).mock(
+        side_effect=[httpx.ConnectTimeout("starting"), httpx.ConnectTimeout("starting"),
+                     httpx.ConnectError("starting"), httpx.Response(204)])
+    with TestClient(agent_app) as client:
+        assert client.get(path, headers={"X-Hypermesh-Poll-Wait": "30"}).status_code == 204
+    assert [call.args[0] for call in lab_reconnect.await_args_list] == [1, 2, 4]
+    assert all(call.request.extensions["timeout"]["connect"] <= 3 for call in poll.calls)
+
+
+@respx.mock
+@pytest.mark.parametrize("failure", [httpx.ReadTimeout, httpx.WriteTimeout, httpx.PoolTimeout,
+                                     httpx.RemoteProtocolError])
+def test_opted_in_poll_stops_after_non_connect_failure(agent_app, lab_reconnect, failure):
+    path = "/api/v1/hypermesh/agent/jobs"
+    poll = respx.get("http://hm.agent.test" + path).mock(
+        side_effect=[httpx.ConnectTimeout("starting"), failure("unavailable")])
+    with TestClient(agent_app) as client:
+        assert client.get(path, headers={"X-Hypermesh-Poll-Wait": "30"}).status_code == 502
+    assert poll.call_count == 2
