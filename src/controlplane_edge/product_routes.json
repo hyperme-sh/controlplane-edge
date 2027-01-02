@@ -88,17 +88,6 @@
     "product": "template",
     "schema_version": 1
   },
-  "tennessee-windage": {
-    "edge_routes": [
-      {
-        "prefix": "/api/v1/tw",
-        "service_id": "tennessee_windage",
-        "url_attr": "tennessee_windage_service_url"
-      }
-    ],
-    "product": "tennessee-windage",
-    "schema_version": 1
-  },
   "turn": {
     "edge_routes": [
       {

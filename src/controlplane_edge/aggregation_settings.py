@@ -60,13 +60,6 @@ class OpenAPIAggregationSettings(BaseSettings):
             "TEMPLATE_SERVICE_URL",
         ),
     )
-    tennessee_windage_service_url: str | None = Field(
-        default=None,
-        validation_alias=AliasChoices(
-            "CPEDGE_TENNESSEE_WINDAGE_SERVICE_URL",
-            "TENNESSEE_WINDAGE_SERVICE_URL",
-        ),
-    )
     hypermesh_service_url: str | None = Field(
         default=None,
         validation_alias=AliasChoices(
@@ -114,8 +107,17 @@ class OpenAPIAggregationSettings(BaseSettings):
     openapi_fetch_timeout_s: float = Field(default=5.0, validation_alias="CPEDGE_OPENAPI_FETCH_TIMEOUT_S")
 
     def iter_remote_services(self) -> list[tuple[str, str | None]]:
-        """(service_id, base_url) for each microservice."""
-        return [
+        """(service_id, base_url) for each microservice and pack-declared products."""
+        from controlplane_edge.product_route_extensions import (
+            merged_product_manifests,
+            resolve_product_service_url,
+            _FRAGMENTS_ENV,
+        )
+        import json
+        import os
+        from pathlib import Path
+
+        rows: list[tuple[str, str | None]] = [
             ("verification", self.verification_service_url),
             ("auth", self.auth_service_url),
             ("user", self.user_service_url),
@@ -125,7 +127,6 @@ class OpenAPIAggregationSettings(BaseSettings):
             ("ai", self.ai_service_url),
             ("api_keys", self.api_keys_service_url),
             ("template", self.template_service_url),
-            ("tennessee_windage", self.tennessee_windage_service_url),
             ("hypermesh", self.hypermesh_service_url),
             ("hypermesh_gateway", self.hypermesh_gateway_service_url),
             ("aiuditor", self.aiuditor_service_url),
@@ -133,3 +134,17 @@ class OpenAPIAggregationSettings(BaseSettings):
             ("oracles", self.oracles_service_url),
             ("payments", self.payments_service_url),
         ]
+        bundled = json.loads(
+            Path(__file__).resolve().parent.joinpath("product_routes.json").read_text(encoding="utf-8")
+        )
+        seen_services = {service_id for service_id, _ in rows}
+        for product, manifest in merged_product_manifests(os.environ.get(_FRAGMENTS_ENV, "")).items():
+            if product in bundled:
+                continue
+            for entry in manifest.get("edge_routes", []):
+                service_id = entry["service_id"]
+                if service_id in seen_services:
+                    continue
+                seen_services.add(service_id)
+                rows.append((service_id, resolve_product_service_url(self, entry["url_attr"])))
+        return rows

@@ -44,7 +44,6 @@ def _urls(**overrides: str | None) -> SimpleNamespace:
         ai_service_url=None,
         api_keys_service_url=None,
         template_service_url=None,
-        tennessee_windage_service_url=None,
         hypermesh_service_url=None,
         hypermesh_gateway_service_url=None,
         aiuditor_service_url=None,
@@ -66,7 +65,6 @@ def test_extracted_prefixes_match_configured_upstreams() -> None:
         ai_service_url="http://ai.example",
         api_keys_service_url="http://keys.example",
         template_service_url="http://tpl.example",
-        tennessee_windage_service_url="http://tw.example",
         hypermesh_service_url="http://hm.example",
         hypermesh_gateway_service_url="http://hmr.example",
         aiuditor_service_url="http://aiuditor.example",
@@ -97,7 +95,6 @@ def test_extracted_prefixes_match_configured_upstreams() -> None:
         "/api/v1/ai/usage/history": ("ai", "http://ai.example"),
         "/api/v1/api-keys": ("api_keys", "http://keys.example"),
         "/api/v1/samples": ("template", "http://tpl.example"),
-        "/api/v1/tw/missions": ("tennessee_windage", "http://tw.example"),
         "/api/v1/turn/allocate": ("turn", "http://turn.example"),
         "/api/v1/oracles/v0/attest": ("oracles", "http://oracles.example"),
         "/api/v1/aiuditor/connections": ("aiuditor", "http://aiuditor.example"),
@@ -227,10 +224,12 @@ def test_product_route_manifests_keep_existing_prefixes():
     import json
     from pathlib import Path
     from controlplane_edge import edge_routes
-    bundle = json.loads(Path(edge_routes.__file__).with_name('product_routes.json').read_text())
+    from controlplane_edge.product_route_extensions import product_manifests
+
+    bundle = product_manifests()
     declarations = {entry['prefix']:(entry['service_id'], entry['url_attr'])
                     for product in bundle.values() for entry in product['edge_routes']}
-    routes = {route.prefix:(route.service_id, route.url_attr) for route in edge_routes.EDGE_ROUTES}
+    routes = {route.prefix:(route.service_id, route.url_attr) for route in edge_routes.edge_routes_tuple()}
     assert declarations.items() <= routes.items()
     for prefix in ('/api/v1/hypermesh', '/api/v1/auditor', '/api/v1/grants'):
         assert declarations[prefix] == ('hypermesh', 'hypermesh_service_url')
@@ -238,14 +237,45 @@ def test_product_route_manifests_keep_existing_prefixes():
 
 
 def test_product_manifest_cannot_claim_another_service(monkeypatch):
+    from controlplane_edge import edge_routes
+    from controlplane_edge.product_route_extensions import merged_product_manifests
+
+    def _bad_manifest(_frag_env: str):
+        bundle = merged_product_manifests("")
+        bundle["hypermesh"]["edge_routes"][0]["service_id"] = "user"
+        return bundle
+
+    monkeypatch.setattr(edge_routes, "merged_product_manifests", _bad_manifest)
+    edge_routes._product_routes.cache_clear()
+    with pytest.raises(ValueError, match="owner service"):
+        edge_routes._product_routes("", "")
+
+
+def test_pack_product_routes_match_when_fragment_configured(monkeypatch) -> None:
     import json
     from pathlib import Path
+
+    fixtures = Path(__file__).with_name("fixtures")
+    monkeypatch.setenv(
+        "CONTROLPLANE_EDGE_PRODUCT_ROUTE_FRAGMENTS",
+        json.dumps([str(fixtures / "pack_product_routes.fragment.json")]),
+    )
+    monkeypatch.setenv(
+        "CONTROLPLANE_EDGE_PRODUCT_URL_BINDINGS",
+        str(fixtures / "pack_product_url_bindings.json"),
+    )
     from controlplane_edge import edge_routes
-    bundle = json.loads(Path(edge_routes.__file__).with_name('product_routes.json').read_text())
-    bundle['hypermesh']['edge_routes'][0]['service_id'] = 'user'
-    monkeypatch.setattr(edge_routes.Path, 'read_text', lambda self: json.dumps(bundle))
-    with pytest.raises(ValueError, match='owner service'):
-        edge_routes._product_routes()
+    from controlplane_edge.product_route_extensions import merged_product_manifests
+
+    edge_routes._product_routes.cache_clear()
+    merged_product_manifests.cache_clear()
+    settings = _urls()
+    settings.tenant_example_service_url = None
+    monkeypatch.setenv("CPEDGE_TENANT_EXAMPLE_SERVICE_URL", "http://example-product.test")
+    match = edge_routes.match_edge_route("/api/v1/example-product/widgets", settings)
+    assert match is not None
+    assert match.service_id == "tenant_example"
+    assert match.base_url == "http://example-product.test"
 
 
 def test_portal_controls_uses_user_service() -> None:
