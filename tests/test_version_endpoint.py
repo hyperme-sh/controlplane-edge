@@ -192,7 +192,7 @@ async def test_collect_versions_names_peers_and_marks_the_down_ones(monkeypatch:
     assert "token" not in by_name["auth-service"]
     assert by_name["turn-service"] == {"service": "turn-service", "error": "unreachable"}
     assert "user-service" not in by_name
-    assert len(VERSION_UPSTREAMS) == 15
+    assert len(VERSION_UPSTREAMS) == 14
 
 
 def test_versions_access_setting(monkeypatch: pytest.MonkeyPatch) -> None:

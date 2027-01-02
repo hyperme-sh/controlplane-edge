@@ -135,22 +135,44 @@ async def test_merged_openapi_includes_template_upstream(minimal_app, monkeypatc
 
 
 @pytest.mark.asyncio
-async def test_merged_openapi_includes_tennessee_windage_upstream(minimal_app, monkeypatch):
-    monkeypatch.setenv("CPEDGE_TENNESSEE_WINDAGE_SERVICE_URL", "http://tw.chk")
+async def test_merged_openapi_includes_pack_product_upstream(minimal_app, monkeypatch):
+    import json
+    from pathlib import Path
+
+    fixtures = Path(__file__).with_name("fixtures")
+    monkeypatch.setenv(
+        "CONTROLPLANE_EDGE_PRODUCT_ROUTE_FRAGMENTS",
+        json.dumps([str(fixtures / "pack_product_routes.fragment.json")]),
+    )
+    monkeypatch.setenv(
+        "CONTROLPLANE_EDGE_PRODUCT_URL_BINDINGS",
+        str(fixtures / "pack_product_url_bindings.json"),
+    )
+    from controlplane_edge.aggregation_settings import OpenAPIAggregationSettings
+    from controlplane_edge.product_route_extensions import merged_product_manifests
+    from controlplane_edge import edge_routes
+
+    merged_product_manifests.cache_clear()
+    edge_routes._product_routes.cache_clear()
+    monkeypatch.setenv("CPEDGE_TENANT_EXAMPLE_SERVICE_URL", "http://example.chk")
     settings = OpenAPIAggregationSettings()
     doc = _stub_openapi(
-        {"/api/v1/tw/missions": {"get": {"responses": {"200": {"description": "ok"}}}}}
+        {
+            "/api/v1/example-product/widgets": {
+                "get": {"responses": {"200": {"description": "ok"}}}
+            }
+        }
     )
     with respx.mock:
-        respx.get("http://tw.chk/openapi.json").mock(
+        respx.get("http://example.chk/openapi.json").mock(
             return_value=httpx.Response(200, json=doc)
         )
         merged = await build_merged_openapi_for_version(
             minimal_app, settings, version_label="v1"
         )
     validate(merged)
-    assert "/_upstream/tennessee_windage/api/v1/tw/missions" in merged["paths"]
-    assert "tennessee_windage" in merged.get("x-controlplane-edge-meta", {}).get("sources", [])
+    assert "/_upstream/tenant_example/api/v1/example-product/widgets" in merged["paths"]
+    assert "tenant_example" in merged.get("x-controlplane-edge-meta", {}).get("sources", [])
 
 
 @pytest.mark.asyncio

@@ -10,7 +10,9 @@ AI is split on purpose: ai-service owns ``/inference``, ``/complete``, and
 
 Do not add new public paths here — only forward surfaces that already exist
 on auth / user / acl / payment / marketplace / ai / api-keys / template /
-tennessee-windage / hypermesh / aiuditor / turn / oracles / payments / fyber.auditor / fyber.privilege_grant.
+hypermesh / aiuditor / turn / oracles / payments / fyber.auditor / fyber.privilege_grant.
+Product-only surfaces (beyond legacy mounts above) are declared in `product_routes.json`
+or optional tenant-pack fragments (`CONTROLPLANE_EDGE_PRODUCT_ROUTE_FRAGMENTS`).
 
 The hypermesh gateway is deliberately absent. It is the only chokepoint that
 sees prompts, and it must keep serving a paid ticket while this control plane
@@ -21,10 +23,17 @@ its own hostname. Its spec is still merged into ``/openapi.json``.
 from __future__ import annotations
 
 from dataclasses import dataclass
-import json
-from pathlib import Path
+from functools import lru_cache
+import os
 
 from controlplane_edge.aggregation_settings import OpenAPIAggregationSettings
+from controlplane_edge.product_route_extensions import (
+    _FRAGMENTS_ENV,
+    _URL_BINDINGS_ENV,
+    extension_url_attr_keys,
+    merged_product_manifests,
+    resolve_product_service_url,
+)
 
 
 @dataclass(frozen=True)
@@ -43,29 +52,39 @@ class EdgeMatch:
     base_url: str | None
 
 
-def _product_routes() -> tuple[EdgeRoute, ...]:
+@lru_cache(maxsize=8)
+def _product_routes(fragments_env: str, bindings_env: str) -> tuple[EdgeRoute, ...]:
     """Load checked product declarations without importing product implementations."""
-    manifests = json.loads(Path(__file__).with_name('product_routes.json').read_text())
-    routes = []
-    seen = set()
+    manifests = merged_product_manifests(fragments_env)
+    allowed_url_attrs = set(OpenAPIAggregationSettings.model_fields) | extension_url_attr_keys(bindings_env)
+    routes: list[EdgeRoute] = []
+    seen: set[str] = set()
     for product, manifest in manifests.items():
-        if manifest['schema_version'] != 1 or manifest['product'] != product:
-            raise ValueError('invalid product route manifest')
-        for entry in manifest['edge_routes']:
+        if manifest["schema_version"] != 1 or manifest["product"] != product:
+            raise ValueError("invalid product route manifest")
+        for entry in manifest["edge_routes"]:
             route = EdgeRoute(**entry)
-            if not route.prefix.startswith('/api/v1/') or route.prefix in seen:
-                raise ValueError('invalid or duplicate product route prefix')
-            if route.service_id != product.replace('-', '_') or route.url_attr != f'{route.service_id}_service_url':
-                raise ValueError('product route must use its owner service')
-            if route.url_attr not in OpenAPIAggregationSettings.model_fields:
-                raise ValueError('unknown product route URL setting')
+            if not route.prefix.startswith("/api/v1/") or route.prefix in seen:
+                raise ValueError("invalid or duplicate product route prefix")
+            if route.service_id != product.replace("-", "_") or route.url_attr != f"{route.service_id}_service_url":
+                raise ValueError("product route must use its owner service")
+            if route.url_attr not in allowed_url_attrs:
+                raise ValueError("unknown product route URL setting")
             seen.add(route.prefix)
             routes.append(route)
     return tuple(routes)
 
 
+def edge_routes_tuple() -> tuple[EdgeRoute, ...]:
+    """Core mounts plus merged product routes (honours pack fragment env vars)."""
+    return _CORE_EDGE_ROUTES + _product_routes(
+        os.environ.get(_FRAGMENTS_ENV, ""),
+        os.environ.get(_URL_BINDINGS_ENV, ""),
+    )
+
+
 # Longest prefixes first so ``/api/v1/ai/inference`` wins over a future ``/api/v1/ai``.
-EDGE_ROUTES: tuple[EdgeRoute, ...] = (
+_CORE_EDGE_ROUTES: tuple[EdgeRoute, ...] = (
     EdgeRoute("/api/v1/storage/media", "storage", "storage_service_url"),
     EdgeRoute("/api/v1/storage/allocations", "storage", "storage_service_url"),
     EdgeRoute("/api/v1/storage/groups/wraps", "storage", "storage_service_url"),
@@ -94,9 +113,11 @@ EDGE_ROUTES: tuple[EdgeRoute, ...] = (
     EdgeRoute("/api/v1/ai/complete", "ai", "ai_service_url"),
     EdgeRoute("/api/v1/ai/usage", "ai", "ai_service_url"),
     EdgeRoute("/api/v1/api-keys", "api_keys", "api_keys_service_url"),
-) + _product_routes()
+)
+
+EDGE_ROUTES: tuple[EdgeRoute, ...] = edge_routes_tuple()
 if len({route.prefix for route in EDGE_ROUTES}) != len(EDGE_ROUTES):
-    raise ValueError('duplicate core/product route prefix')
+    raise ValueError("duplicate core/product route prefix")
 
 # Retired legacy prefixes. No local handlers and no proxy fallback.
 # Health is the only neutral local route in this historical inventory.
@@ -168,13 +189,11 @@ def match_edge_route(
     from controlplane_edge.s3rch import EVENTS
     if path in EVENTS:
         return EdgeMatch(prefix=path, service_id="static_events", base_url=(settings.static_events_url or "").rstrip("/") or None)
-    ranked = sorted(EDGE_ROUTES, key=lambda r: len(r.prefix), reverse=True)
+    ranked = sorted(edge_routes_tuple(), key=lambda r: len(r.prefix), reverse=True)
     for route in ranked:
         if not path_matches_prefix(path, route.prefix):
             continue
-        raw = getattr(settings, route.url_attr)
-        base = str(raw).rstrip("/") if raw else None
-        if raw is not None and not str(raw).strip():
-            base = None
+        resolved = resolve_product_service_url(settings, route.url_attr)
+        base = resolved.rstrip("/") if resolved else None
         return EdgeMatch(prefix=route.prefix, service_id=route.service_id, base_url=base)
     return None

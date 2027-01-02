@@ -1,0 +1,8 @@
+{
+  "env_aliases": {
+    "tenant_example_service_url": [
+      "CPEDGE_TENANT_EXAMPLE_SERVICE_URL"
+    ]
+  },
+  "service_urls": {}
+}

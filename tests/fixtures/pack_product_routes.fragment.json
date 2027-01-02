@@ -1,0 +1,13 @@
+{
+  "tenant-example": {
+    "schema_version": 1,
+    "product": "tenant-example",
+    "edge_routes": [
+      {
+        "prefix": "/api/v1/example-product",
+        "service_id": "tenant_example",
+        "url_attr": "tenant_example_service_url"
+      }
+    ]
+  }
+}

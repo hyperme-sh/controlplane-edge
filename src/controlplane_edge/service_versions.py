@@ -32,7 +32,7 @@ router = APIRouter()
 # Compose service name, then the settings attribute that holds its base URL.
 # controlplane-edge is added by the handler from this process. One-shot
 # containers (controlplane-migrate, known-host enroll) are not HTTP servers.
-VERSION_UPSTREAMS: tuple[tuple[str, str], ...] = (
+_BUILTIN_VERSION_UPSTREAMS: tuple[tuple[str, str], ...] = (
     ("auth-service", "auth_service_url"),
     ("user-service", "user_service_url"),
     ("payment-service", "payment_service_url"),
@@ -41,7 +41,6 @@ VERSION_UPSTREAMS: tuple[tuple[str, str], ...] = (
     ("ai-service", "ai_service_url"),
     ("api-keys-service", "api_keys_service_url"),
     ("template-service", "template_service_url"),
-    ("tennessee-windage-service", "tennessee_windage_service_url"),
     ("hypermesh-service", "hypermesh_service_url"),
     ("hypermesh-gateway", "hypermesh_gateway_service_url"),
     ("aiuditor-service", "aiuditor_service_url"),
@@ -49,6 +48,37 @@ VERSION_UPSTREAMS: tuple[tuple[str, str], ...] = (
     ("oracles-service", "oracles_service_url"),
     ("payments-service", "payments_service_url"),
 )
+
+
+def version_upstream_rows() -> tuple[tuple[str, str], ...]:
+    """Built-in upstream probes plus optional tenant-pack product routes."""
+    import json
+    import os
+    from pathlib import Path
+
+    from controlplane_edge.product_route_extensions import (
+        _FRAGMENTS_ENV,
+        merged_product_manifests,
+    )
+
+    rows = list(_BUILTIN_VERSION_UPSTREAMS)
+    seen_attrs = {attr for _, attr in rows}
+    bundled = json.loads(
+        Path(__file__).resolve().parent.joinpath("product_routes.json").read_text(encoding="utf-8")
+    )
+    for product, manifest in merged_product_manifests(os.environ.get(_FRAGMENTS_ENV, "")).items():
+        if product in bundled:
+            continue
+        for entry in manifest.get("edge_routes", []):
+            url_attr = entry["url_attr"]
+            if url_attr in seen_attrs:
+                continue
+            seen_attrs.add(url_attr)
+            rows.append((f"{product}-service", url_attr))
+    return tuple(rows)
+
+
+VERSION_UPSTREAMS = version_upstream_rows()
 
 FetchVersion = Callable[[str], Awaitable[Mapping[str, Any]]]
 VersionDocument = dict[str, list[dict[str, str]]]
@@ -146,8 +176,16 @@ async def collect_service_versions(
             return {"service": name, "error": "unreachable"}
         return public_version_fields(body, fallback_service=name)
 
+    from controlplane_edge.product_route_extensions import resolve_product_service_url
+
     peers = await asyncio.gather(
-        *(one(name, getattr(settings, attr, None)) for name, attr in VERSION_UPSTREAMS)
+        *(
+            one(
+                name,
+                resolve_product_service_url(settings, attr) or getattr(settings, attr, None),
+            )
+            for name, attr in version_upstream_rows()
+        )
     )
     for peer in peers:
         if peer is not None:
