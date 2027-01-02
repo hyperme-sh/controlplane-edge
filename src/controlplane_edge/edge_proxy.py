@@ -128,9 +128,14 @@ class _PollRecovery:
         deadline = started + budget
         delays = (1, 2, 4, 4, 5, 6, 6) if extended else (1, 2, 4, 4)
         for delay in delays:
-            if loop.time() + delay >= deadline:
-                logger.warning("TEST job poll failure reason=deadline")
-                raise failure
+            remaining = deadline - loop.time()
+            if delay >= remaining:
+                # Slow connection failures can consume part of the backoff
+                # schedule. Keep one second each for waiting and connecting.
+                if remaining < 2:
+                    logger.warning("TEST job poll failure reason=deadline")
+                    raise failure
+                delay = remaining - 1
             if not self.addresses.allow(UUID(int=0), address):
                 logger.warning("TEST job poll failure reason=rate")
                 raise failure

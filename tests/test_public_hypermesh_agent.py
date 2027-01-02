@@ -743,3 +743,34 @@ def test_opted_in_poll_stops_after_non_connect_failure(agent_app, lab_reconnect,
     with TestClient(agent_app) as client:
         assert client.get(path, headers={"X-Hypermesh-Poll-Wait": "30"}).status_code == 502
     assert poll.call_count == 2
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("extended,budget", [(False, 12), (True, 30)])
+@pytest.mark.parametrize("oversleep", [False, True])
+async def test_slow_connections_leave_one_final_bounded_poll(
+    lab_reconnect, monkeypatch, extended, budget, oversleep
+):
+    from unittest.mock import AsyncMock, Mock
+    from controlplane_edge import edge_proxy
+
+    clock = Mock()
+    clock.time.side_effect = [0, 1, 1, 3, budget - 3, budget if oversleep else budget - 1]
+    monkeypatch.setattr(edge_proxy, "asyncio", Mock(get_running_loop=lambda: clock))
+    client = AsyncMock()
+    client.send.side_effect = [
+        httpx.ConnectError("starting"), httpx.ConnectError("starting"), httpx.Response(204)
+    ]
+    request = httpx.Request("GET", "http://hm.agent.test/api/v1/hypermesh/agent/jobs",
+                            extensions={"timeout": httpx.Timeout(budget).as_dict(), "test_poll_wait": extended})
+    policy = edge_proxy._PollRecovery(5)
+    attempt = policy._retry(client, request, "client", 0, httpx.ConnectError("initial"), budget)
+    if oversleep:
+        with pytest.raises(httpx.ConnectError):
+            await attempt
+        assert client.send.await_count == 2
+    else:
+        assert (await attempt).status_code == 204
+        assert request.extensions["timeout"]["connect"] == 1
+        assert request.extensions["timeout"]["pool"] == 1
+    assert [call.args[0] for call in lab_reconnect.await_args_list] == [1, 2, 2]
